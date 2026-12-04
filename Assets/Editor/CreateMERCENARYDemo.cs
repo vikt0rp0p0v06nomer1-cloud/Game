@@ -109,6 +109,7 @@ public static class CreateMERCENARYDemo
         var weapon = player.AddComponent<WeaponController>();
         var weaponSerialized = new SerializedObject(weapon);
         weaponSerialized.FindProperty("aimCamera").objectReferenceValue = cameraObject.GetComponent<Camera>();
+        weaponSerialized.FindProperty("weaponMotion").objectReferenceValue = rifle.GetComponent<WeaponMotion>();
         weaponSerialized.ApplyModifiedPropertiesWithoutUndo();
 
         // Damageable training targets.
