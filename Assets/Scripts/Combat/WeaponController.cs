@@ -33,6 +33,12 @@ public sealed class WeaponController : MonoBehaviour
     void Update()
     {
         if (reloading) return;
+        if (firing && ammoInMagazine <= 0)
+        {
+            if (reserveAmmo > 0) Reload();
+            else firing = false;
+            return;
+        }
         if (firing && Time.time >= nextShot && ammoInMagazine > 0)
         {
             nextShot = Time.time + 60f / Mathf.Max(roundsPerMinute, 1f);
