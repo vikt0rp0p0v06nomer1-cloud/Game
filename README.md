@@ -1,28 +1,29 @@
-# MERCENARY — Android FPS (UZDoom)
+# MERCENARY — Android FPS (Unity 6 URP)
 
-MERCENARY is moving from the prototype Godot implementation to a native Android Doom-family engine build.
+MERCENARY is an original, offline, first-person military shooter for Android.
 
-## Engine
-- UZDoom / GZDoom-lineage native engine for Android.
-- OpenTouch SDL2 Android host and native touch-control framework.
-- Bundled Freedoom IWADs provide legally redistributable starter game content.
-- Landscape gameplay and configurable on-screen controls.
-- Android APK built with Gradle and JDK 17.
+## Engine and rendering
+- **Unity 6 (6000.0 LTS line) + Universal Render Pipeline (URP)**.
+- Physically based materials, real-time lighting and shadows, post-processing-ready renderer.
+- Snow, fog, particles, weapon animation and environment effects.
+- Android landscape orientation with touch controls.
+- Scalable quality presets for Snapdragon 680–685 / Helio G85–G99 and 4–6 GB RAM.
 
-## Build
-GitHub Actions checks out the Android engine source from
-[ZandronumGT/GZDoom-Android-2026-prebuild](https://github.com/ZandronumGT/GZDoom-Android-2026-prebuild),
-brands the launcher as MERCENARY, and builds the debug APK.
+## Current project state
+The project is migrating away from the experimental UZDoom build. Doom is no longer the game engine target.
+The Unity project foundation and initial playable graybox are being added in stages. The first milestone is a
+native Unity scene with first-person movement, mobile input hooks, a winter test environment and a scalable
+URP configuration. Final APK publication happens only after the Unity Android build pipeline is configured.
 
-Open **Actions → MERCENARY Android APK (UZDoom)** and download the
-**MERCENARY-UZDoom-Android** artifact after a successful run.
+## Build requirements
+- Unity 6 editor with Android Build Support, Android SDK/NDK tools and OpenJDK.
+- Universal Render Pipeline package (declared in `Packages/manifest.json`).
+- The GitHub Actions Unity build requires a valid Unity Personal/Pro license activation configured
+  as a repository secret; do not commit license files or credentials.
 
-## Project direction
-The initial engine build uses the open Freedoom campaigns to verify rendering, audio,
-touch input and Android packaging. The next game-development phase will add an original
-MERCENARY campaign/WAD, custom weapons, enemies, maps, HUD and visual effects.
+## Planned graphics presets
+- **Low:** baked lighting, reduced shadows and particles, 30 FPS target.
+- **Balanced:** selected real-time shadows, medium effects, 45/60 FPS target where supported.
+- **High:** higher shadow resolution, richer particles and post effects, device permitting.
 
-## Licensing
-The UZDoom/GZDoom engine and Android port contain GPL-licensed components.
-Freedoom game data is open content. See the upstream repository and its bundled
-license/attribution files before redistributing modified binaries or source.
+All game assets will be original or appropriately licensed; no Call of Duty game assets are included.
