@@ -595,6 +595,9 @@ func _build_weapon() -> void:
     weapon_roots.append(weapon_root)
     _build_alt_weapon("SMG", 1)
     _build_alt_weapon("MARKSMAN", 2)
+    magazine_capacity = 30
+    ammo = 30
+    reserve = 120
 
 func _build_alt_weapon(kind: String, index: int) -> void:
     var root := Node3D.new()
@@ -738,7 +741,7 @@ func _button(caption: String, anchor: Vector2, size: Vector2, action: Callable) 
     return b
 
 func _refresh_ammo() -> void:
-    if ammo_label: ammo_label.text = "%02d  /  %03d" % [ammo,reserve]
+    if ammo_label: ammo_label.text = "%s  |  %02d / %03d" % [weapon_names[weapon_index],ammo,reserve]
 
 func _fire() -> void:
     if reloading or ammo <= 0: return
