@@ -31,7 +31,7 @@ public static class CreateMERCENARYDemo
         {
             var barrier = GameObject.CreatePrimitive(PrimitiveType.Cube);
             barrier.name = "Concrete Cover " + (i + 1);
-            barrier.transform.position = new Vector3((i % 4) * 5.2f - 7.8f, 0.8f, 7f + (i / 4) * 9f);
+            barrier.transform.position = new Vector3((i % 4) * 6f - 9f, 0.8f, 7f + (i / 4) * 9f);
             barrier.transform.localScale = new Vector3(3.4f, 1.6f, 0.7f);
             barrier.GetComponent<Renderer>().sharedMaterial = concrete;
         }
@@ -123,7 +123,7 @@ public static class CreateMERCENARYDemo
         {
             var target = GameObject.CreatePrimitive(PrimitiveType.Capsule);
             target.name = "Training Target " + (i + 1);
-            target.transform.position = new Vector3(-6f + i * 4f, 1f, 13f);
+            target.transform.position = new Vector3(-1.5f + i * 1f, 1f, 13f);
             target.transform.localScale = new Vector3(0.8f, 1f, 0.8f);
             target.GetComponent<Renderer>().sharedMaterial = warning;
             target.AddComponent<TargetDummy>();
@@ -167,6 +167,7 @@ public static class CreateMERCENARYDemo
         var volume = postVolumeObject.AddComponent<Volume>();
         volume.isGlobal = true;
         volume.priority = 1f;
+        AssetDatabase.DeleteAsset("Assets/Settings/MERCENARY_PostFX.asset");
         var profile = ScriptableObject.CreateInstance<VolumeProfile>();
         var bloom = profile.Add<Bloom>(true);
         bloom.intensity.value = 0.18f;
