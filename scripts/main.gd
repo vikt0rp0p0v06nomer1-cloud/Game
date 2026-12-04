@@ -27,6 +27,9 @@ var muzzle_flash: MeshInstance3D
 var muzzle_light: OmniLight3D
 var recoil_kick := 0.0
 var weapon_root: Node3D
+var weapon_bolt: Node3D
+var weapon_magazine: Node3D
+var weapon_charging_handle: Node3D
 var hud: CanvasLayer
 var ammo_label: Label
 var joystick_base: Panel
@@ -401,8 +404,16 @@ func _build_weapon() -> void:
     _box(weapon_root,"StockTube",Vector3(0,-0.025,0.28),Vector3(0.075,0.075,0.25),steel)
     _box(weapon_root,"AdjustableStock",Vector3(0,-0.055,0.43),Vector3(0.14,0.16,0.25),polymer)
     _box(weapon_root,"PistolGrip",Vector3(0,-0.22,0.12),Vector3(0.105,0.22,0.13),polymer).rotation_degrees.x = -12
-    _box(weapon_root,"Magazine",Vector3(0,-0.205,-0.015),Vector3(0.12,0.29,0.17),dark).rotation_degrees.x = -7
-    _box(weapon_root,"MagazineBase",Vector3(0,-0.36,-0.015),Vector3(0.13,0.035,0.18),steel)
+    weapon_magazine = Node3D.new()
+    weapon_magazine.name = "CurvedMagazineAssembly"
+    weapon_magazine.position = Vector3(0,-0.205,-0.015)
+    weapon_magazine.rotation_degrees.x = -7
+    weapon_root.add_child(weapon_magazine)
+    _box(weapon_magazine,"MagazineBody",Vector3.ZERO,Vector3(0.12,0.29,0.17),dark)
+    _box(weapon_magazine,"MagazineBase",Vector3(0,-0.155,0),Vector3(0.13,0.035,0.18),steel)
+    for rib in range(5):
+        _box(weapon_magazine,"MagRib_%02d" % rib,Vector3(0,0.095-rib*0.047,0.087),Vector3(0.105,0.012,0.008),steel)
+    _box(weapon_magazine,"MagWitnessWindow",Vector3(0.061,0.02,0.015),Vector3(0.006,0.09,0.045),polymer)
     _box(weapon_root,"TopRail",Vector3(0,0.105,-0.18),Vector3(0.075,0.035,0.56),steel)
     for i in range(7):
         _box(weapon_root,"RailSlot_%02d" % i,Vector3(0,0.126,-0.40+i*0.075),Vector3(0.085,0.012,0.018),dark)
@@ -410,8 +421,20 @@ func _build_weapon() -> void:
     _box(weapon_root,"OpticHousing",Vector3(0,0.235,-0.12),Vector3(0.14,0.12,0.19),dark)
     _box(weapon_root,"OpticLens",Vector3(0,0.235,-0.222),Vector3(0.105,0.075,0.012),glass)
     _box(weapon_root,"FrontSight",Vector3(0,0.12,-0.65),Vector3(0.025,0.075,0.035),steel)
-    _box(weapon_root,"ChargingHandle",Vector3(0.105,0.02,0.12),Vector3(0.045,0.045,0.12),steel)
+    weapon_charging_handle = Node3D.new()
+    weapon_charging_handle.name = "ChargingHandleAssembly"
+    weapon_charging_handle.position = Vector3(0.105,0.02,0.12)
+    weapon_root.add_child(weapon_charging_handle)
+    _box(weapon_charging_handle,"ChargingHandleStem",Vector3.ZERO,Vector3(0.045,0.045,0.12),steel)
+    _box(weapon_charging_handle,"ChargingHandleLatch",Vector3(0.025,0,0.035),Vector3(0.055,0.065,0.045),dark)
     _box(weapon_root,"EjectionPort",Vector3(0.083,0.015,-0.015),Vector3(0.012,0.055,0.14),steel)
+    _box(weapon_root,"EjectionPortRecess",Vector3(0.090,0.015,-0.015),Vector3(0.006,0.038,0.105),dark)
+    weapon_bolt = Node3D.new()
+    weapon_bolt.name = "ReciprocatingBoltCarrier"
+    weapon_bolt.position = Vector3(0.096,0.015,-0.015)
+    weapon_root.add_child(weapon_bolt)
+    _box(weapon_bolt,"BoltCarrier",Vector3.ZERO,Vector3(0.018,0.035,0.095),steel)
+    _box(weapon_bolt,"BoltHead",Vector3(0,0,-0.055),Vector3(0.024,0.045,0.025),dark)
     for side in [-1.0,1.0]:
         _box(weapon_root,"HandguardRail",Vector3(side*0.085,-0.01,-0.35),Vector3(0.025,0.065,0.34),steel)
         for i in range(4):
@@ -430,6 +453,41 @@ func _build_weapon() -> void:
     _cylinder(weapon_root,"OpticRearRing",Vector3(0,0.235,-0.205),0.075,0.018,steel).rotation_degrees.x = 90
     for port in range(3):
         _box(weapon_root,"MuzzlePort_%d" % port,Vector3(0.051,0.015,-0.91+port*0.035),Vector3(0.008,0.025,0.012),steel)
+    # Machined receiver panels, pins and deep handguard cooling slots.
+    for side in [-1.0,1.0]:
+        _box(weapon_root,"ReceiverSidePlate_%d" % int(side),Vector3(side*0.082,-0.005,0.015),Vector3(0.012,0.105,0.29),polymer)
+        for pin_index in range(4):
+            var pin_z := -0.105 + float(pin_index)*0.082
+            _cylinder(weapon_root,"ReceiverScrew_%d_%d" % [int(side),pin_index],Vector3(side*0.091,-0.025,pin_z),0.012,0.009,steel).rotation_degrees.z = 90
+        for slot in range(9):
+            _box(weapon_root,"HandguardCoolingSlot_%d_%d" % [int(side),slot],Vector3(side*0.074,0.071,-0.49+slot*0.034),Vector3(0.008,0.009,0.020),dark)
+    for tooth in range(11):
+        var zpos := -0.43 + float(tooth)*0.048
+        _box(weapon_root,"TopRailTooth_%02d" % tooth,Vector3(0,0.129,zpos),Vector3(0.082,0.012,0.025),steel)
+    # Optic hood, coated lens and compact angled foregrip.
+    var optic_glow := StandardMaterial3D.new()
+    optic_glow.albedo_color = Color(0.08,0.28,0.34,0.72)
+    optic_glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    optic_glow.metallic = 0.35
+    optic_glow.roughness = 0.08
+    optic_glow.emission_enabled = true
+    optic_glow.emission = Color(0.02,0.20,0.27)
+    optic_glow.emission_energy_multiplier = 0.55
+    _box(weapon_root,"OpticGlassInner",Vector3(0,0.235,-0.222),Vector3(0.078,0.052,0.008),optic_glow)
+    _box(weapon_root,"OpticHoodTop",Vector3(0,0.305,-0.12),Vector3(0.16,0.018,0.19),steel)
+    _box(weapon_root,"OpticHoodLeft",Vector3(-0.078,0.25,-0.12),Vector3(0.014,0.11,0.19),steel)
+    _box(weapon_root,"OpticHoodRight",Vector3(0.078,0.25,-0.12),Vector3(0.014,0.11,0.19),steel)
+    var foregrip := _box(weapon_root,"AngledForegrip",Vector3(-0.005,-0.145,-0.39),Vector3(0.09,0.19,0.105),dark)
+    foregrip.rotation_degrees.x = -22
+    _box(weapon_root,"ForegripPanel",Vector3(-0.005,-0.15,-0.39),Vector3(0.094,0.105,0.11),polymer).rotation_degrees.x = -22
+    _cylinder(weapon_root,"WeaponLightBody",Vector3(-0.125,-0.015,-0.40),0.035,0.19,dark).rotation_degrees.x = 90
+    _cylinder(weapon_root,"WeaponLightLens",Vector3(-0.125,-0.015,-0.505),0.028,0.012,steel).rotation_degrees.x = 90
+    _box(weapon_root,"PressureSwitch",Vector3(-0.105,0.085,-0.28),Vector3(0.06,0.018,0.09),dark)
+    _cylinder(weapon_root,"StockAdjustmentPin",Vector3(0.078,-0.09,0.43),0.018,0.012,steel).rotation_degrees.z = 90
+    _cylinder(weapon_root,"FrontSlingLoop",Vector3(-0.09,-0.07,-0.48),0.045,0.012,steel).rotation_degrees.z = 90
+    _cylinder(weapon_root,"RearSlingLoop",Vector3(0.085,-0.10,0.34),0.042,0.012,steel).rotation_degrees.z = 90
+    for rib in range(6):
+        _box(weapon_root,"GripGroove_%d" % rib,Vector3(0.054,-0.19-rib*0.022,0.12),Vector3(0.006,0.008,0.085),steel)
     var sleeve := _mat(Color(0.105,0.14,0.15),0.92)
     var glove := _textured_mat(Color(0.055,0.067,0.065),0.22,0.88)
     var arm_mesh := CapsuleMesh.new()
@@ -450,7 +508,12 @@ func _build_weapon() -> void:
     right_arm.rotation_degrees = Vector3(0,0,30)
     weapon_root.add_child(right_arm)
     _box(weapon_root,"SupportGlove",Vector3(-0.12,-0.17,-0.36),Vector3(0.14,0.09,0.16),glove)
+    _box(weapon_root,"SupportGloveKnuckleGuard",Vector3(-0.12,-0.115,-0.36),Vector3(0.12,0.025,0.13),sleeve)
+    _box(weapon_root,"SupportGloveWristCuff",Vector3(-0.19,-0.28,-0.20),Vector3(0.15,0.10,0.13),polymer)
     _box(weapon_root,"GripGlove",Vector3(0.11,-0.19,0.10),Vector3(0.12,0.10,0.13),glove)
+    _box(weapon_root,"GripGloveKnuckleGuard",Vector3(0.11,-0.135,0.10),Vector3(0.10,0.022,0.11),sleeve)
+    for finger in range(3):
+        _box(weapon_root,"GloveFingerRidge_%d" % finger,Vector3(0.11,-0.205,0.045+finger*0.035),Vector3(0.105,0.012,0.012),polymer)
     muzzle_flash = MeshInstance3D.new()
     muzzle_flash.name = "MuzzleFlash"
     var flash_mesh := SphereMesh.new()
@@ -562,8 +625,17 @@ func _fire() -> void:
     last_fire = now
     ammo -= 1
     _refresh_ammo()
-    weapon_root.position.z += 0.055
-    weapon_root.rotation.x -= 0.035
+    weapon_root.position.z += 0.075
+    weapon_root.rotation.x -= 0.052
+    weapon_root.rotation.y += sound_rng.randf_range(-0.009,0.009)
+    if weapon_bolt:
+        var bolt_tween := create_tween()
+        bolt_tween.tween_property(weapon_bolt,"position:z",0.075,0.035)
+        bolt_tween.tween_property(weapon_bolt,"position:z",-0.015,0.075)
+    if weapon_charging_handle:
+        var handle_tween := create_tween()
+        handle_tween.tween_property(weapon_charging_handle,"position:z",0.16,0.035)
+        handle_tween.tween_property(weapon_charging_handle,"position:z",0.12,0.075)
     recoil_kick = minf(recoil_kick + 0.022,0.11)
     camera.rotation.x = pitch + recoil_kick
     if muzzle_flash and muzzle_light:
@@ -609,11 +681,15 @@ func _reload() -> void:
     if reload_audio:
         reload_audio.play()
     var reload_motion := create_tween()
-    reload_motion.tween_property(weapon_root,"position",weapon_root.position + Vector3(0.0,-0.12,0.13),0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-    reload_motion.parallel().tween_property(weapon_root,"rotation:z",weapon_root.rotation.z + 0.10,0.22)
-    reload_motion.tween_interval(0.72)
-    reload_motion.tween_property(weapon_root,"position",Vector3(0.32,-0.28,-0.58),0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-    reload_motion.parallel().tween_property(weapon_root,"rotation:z",0.0,0.28)
+    reload_motion.tween_property(weapon_root,"position",weapon_root.position + Vector3(0.0,-0.16,0.18),0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+    reload_motion.parallel().tween_property(weapon_root,"rotation:z",weapon_root.rotation.z + 0.13,0.24)
+    if weapon_magazine:
+        reload_motion.tween_interval(0.18)
+        reload_motion.tween_property(weapon_magazine,"position:y",-0.48,0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+        reload_motion.tween_property(weapon_magazine,"position:y",-0.205,0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+    reload_motion.tween_interval(0.25)
+    reload_motion.tween_property(weapon_root,"position",Vector3(0.32,-0.28,-0.58),0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+    reload_motion.parallel().tween_property(weapon_root,"rotation:z",0.0,0.30)
     var needed: int = 30-ammo
     await get_tree().create_timer(1.55).timeout
     var loaded: int = mini(needed,reserve)
