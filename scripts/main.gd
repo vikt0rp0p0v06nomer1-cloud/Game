@@ -39,6 +39,7 @@ var footstep_clock := 0.0
 var footstep_player: AudioStreamPlayer
 var weapon_audio: AudioStreamPlayer
 var reload_audio: AudioStreamPlayer
+var ambience_player: AudioStreamPlayer
 var sound_rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
@@ -626,14 +627,20 @@ func _setup_audio() -> void:
     weapon_audio.stream = _make_sound(0)
     reload_audio.stream = _make_sound(1)
     footstep_player.stream = _make_sound(2)
+    ambience_player = AudioStreamPlayer.new()
+    ambience_player.name = "ColdWindAmbience"
+    ambience_player.volume_db = -22.0
+    add_child(ambience_player)
+    ambience_player.stream = _make_sound(3)
+    ambience_player.play()
 
 func _make_sound(kind: int) -> AudioStreamWAV:
     var rate: int = 22050
-    var duration: float = 0.22 if kind == 0 else (0.72 if kind == 1 else 0.16)
+    var duration: float = 0.22 if kind == 0 else (0.72 if kind == 1 else (0.16 if kind == 2 else 2.0))
     var count: int = int(rate * duration)
     var bytes := PackedByteArray()
     bytes.resize(count * 2)
-    var phase: float = 0.0
+    var wind_filter: float = 0.0
     for i in range(count):
         var t: float = float(i) / float(count)
         var sample: float = 0.0
@@ -649,11 +656,15 @@ func _make_sound(kind: int) -> AudioStreamWAV:
             var clack: float = sin(TAU*920.0*t) * (click_a+click_b)
             var scrape: float = sound_rng.randf_range(-1.0,1.0) * exp(-pow((t-0.31)/0.11,2.0)) * 0.12
             sample = clack*0.42 + scrape
-        else:
+        elif kind == 2:
             var envelope: float = exp(-t*24.0)
             var thump: float = sin(TAU*82.0*t) * 0.7
             var snow_crunch: float = sound_rng.randf_range(-1.0,1.0) * exp(-t*35.0) * 0.28
             sample = (thump + snow_crunch) * envelope
+        else:
+            wind_filter = lerpf(wind_filter,sound_rng.randf_range(-1.0,1.0),0.018)
+            var gust: float = 0.65 + 0.35*sin(TAU*0.28*t)
+            sample = wind_filter * gust * 0.42 + sin(TAU*58.0*t) * 0.035
         sample = clampf(sample, -0.95, 0.95)
         bytes.encode_s16(i*2, int(sample * 32767.0))
     var stream := AudioStreamWAV.new()
@@ -661,4 +672,7 @@ func _make_sound(kind: int) -> AudioStreamWAV:
     stream.mix_rate = rate
     stream.stereo = false
     stream.data = bytes
+    if kind == 3:
+        stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+        stream.loop_end = count
     return stream
