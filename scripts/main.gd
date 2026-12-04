@@ -11,6 +11,10 @@ var reloading := false
 var aiming := false
 var sprinting := false
 var touch_look := -1
+var touch_move := -1
+var move_origin := Vector2.ZERO
+var move_vector := Vector2.ZERO
+var fire_held := false
 var last_fire := 0.0
 var fire_rate := 0.105
 var camera: Camera3D
@@ -191,7 +195,9 @@ func _build_hud() -> void:
     ammo_label.add_theme_font_size_override("font_size",24)
     hud.add_child(ammo_label)
     _refresh_ammo()
-    _button("FIRE",Vector2(0.86,0.76),Vector2(96,96),Callable(self,"_fire"))
+    var fire_button := _button("FIRE",Vector2(0.86,0.76),Vector2(96,96),Callable(self,"_fire"))
+    fire_button.button_down.connect(func(): fire_held = true)
+    fire_button.button_up.connect(func(): fire_held = false)
     _button("AIM",Vector2(0.75,0.82),Vector2(68,68),Callable(self,"_aim"))
     _button("RELOAD",Vector2(0.89,0.91),Vector2(86,48),Callable(self,"_reload"))
     _button("SPRINT",Vector2(0.16,0.91),Vector2(86,48),Callable(self,"_sprint"))
@@ -202,7 +208,7 @@ func _build_hud() -> void:
     hint.add_theme_color_override("font_color",Color(0.63,0.78,0.86,0.8))
     hud.add_child(hint)
 
-func _button(caption: String, anchor: Vector2, size: Vector2, action: Callable) -> void:
+func _button(caption: String, anchor: Vector2, size: Vector2, action: Callable) -> Button:
     var b := Button.new()
     b.text = caption
     b.anchor_left = anchor.x
@@ -215,6 +221,7 @@ func _button(caption: String, anchor: Vector2, size: Vector2, action: Callable) 
     b.add_theme_font_size_override("font_size",15)
     b.pressed.connect(action)
     hud.add_child(b)
+    return b
 
 func _refresh_ammo() -> void:
     if ammo_label: ammo_label.text = "%02d  /  %03d" % [ammo,reserve]
@@ -272,14 +279,26 @@ func _sprint() -> void:
 
 func _input(event: InputEvent) -> void:
     if event is InputEventScreenTouch:
-        if event.pressed and event.position.x > get_viewport().size.x*0.42:
-            touch_look = event.index
-        elif not event.pressed and event.index == touch_look:
-            touch_look = -1
-    elif event is InputEventScreenDrag and event.index == touch_look:
-        rotate_y(-event.relative.x*LOOK_SENS)
-        camera.rotate_x(-event.relative.y*LOOK_SENS)
-        camera.rotation.x = clamp(camera.rotation.x,-1.25,1.25)
+        if event.pressed:
+            if event.position.x < get_viewport().size.x * 0.42 and touch_move == -1:
+                touch_move = event.index
+                move_origin = event.position
+                move_vector = Vector2.ZERO
+            elif event.position.x > get_viewport().size.x * 0.42 and touch_look == -1:
+                touch_look = event.index
+        else:
+            if event.index == touch_move:
+                touch_move = -1
+                move_vector = Vector2.ZERO
+            if event.index == touch_look:
+                touch_look = -1
+    elif event is InputEventScreenDrag:
+        if event.index == touch_move:
+            move_vector = (event.position - move_origin).limit_length(90.0) / 90.0
+        elif event.index == touch_look:
+            rotate_y(-event.relative.x*LOOK_SENS)
+            camera.rotate_x(-event.relative.y*LOOK_SENS)
+            camera.rotation.x = clamp(camera.rotation.x,-1.25,1.25)
     elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
         rotate_y(-event.relative.x*LOOK_SENS)
         camera.rotate_x(-event.relative.y*LOOK_SENS)
@@ -291,7 +310,9 @@ func _process(delta: float) -> void:
     weapon_root.position.z = min(weapon_root.position.z,-0.48)
     weapon_root.rotation.x = lerp(weapon_root.rotation.x,0.0,delta*9.0)
     var speed := SPRINT_SPEED if sprinting else MOVE_SPEED
-    var input_vec := Vector2.ZERO
+    var input_vec := move_vector
+    if fire_held:
+        _fire()
     if Input.is_key_pressed(KEY_W): input_vec.y -= 1
     if Input.is_key_pressed(KEY_S): input_vec.y += 1
     if Input.is_key_pressed(KEY_A): input_vec.x -= 1
