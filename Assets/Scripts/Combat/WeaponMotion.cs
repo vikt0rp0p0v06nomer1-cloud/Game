@@ -1,13 +1,16 @@
 using UnityEngine;
+
 public sealed class WeaponMotion : MonoBehaviour
 {
+    [SerializeField] FirstPersonController player;
     [SerializeField] float swayAmount = 0.018f;
     [SerializeField] float bobAmount = 0.018f;
     [SerializeField] float recoilDistance = 0.09f;
     [SerializeField] float returnSpeed = 12f;
     Vector3 restPosition;
     Vector3 recoil;
-    float phase;\n    bool moving;\n    public void SetMoving(bool value) => moving = value;
+    float phase;
+
     void Awake() => restPosition = transform.localPosition;
     public void Kick()
     {
@@ -17,10 +20,10 @@ public sealed class WeaponMotion : MonoBehaviour
     }
     void LateUpdate()
     {
-        float move = moving ? 1f : 0.12f;
-        phase += Time.deltaTime * (move > 0.1f ? 10f : 2f);
+        float move = player != null && player.IsMoving ? 1f : 0.12f;
+        phase += Time.deltaTime * (move > 0.2f ? 10f : 2f);
         Vector3 bob = new Vector3(Mathf.Cos(phase) * bobAmount, Mathf.Abs(Mathf.Sin(phase)) * bobAmount, 0f) * move;
-        Vector3 sway = new Vector3(-Input.GetAxisRaw("Mouse X"), -Input.GetAxisRaw("Mouse Y"), 0f) * swayAmount;
+        Vector3 sway = new Vector3(Mathf.Sin(phase * 0.5f), Mathf.Cos(phase * 0.5f), 0f) * swayAmount * 0.2f;
         recoil = Vector3.Lerp(recoil, Vector3.zero, Time.deltaTime * returnSpeed);
         transform.localPosition = restPosition + bob + sway + recoil;
     }
