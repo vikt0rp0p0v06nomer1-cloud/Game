@@ -180,25 +180,39 @@ func _build_world() -> void:
     var concrete := _detail_mat(Color(0.19, 0.25, 0.29), 1.35, 0.9, 0.0)
     var hazard := _detail_mat(Color(0.34, 0.39, 0.36), 2.4, 0.78, 0.0)
     _box(self, "Snowfield", Vector3(0,-0.35,0), Vector3(100,0.5,100), snow)
+    _add_collision_box(Vector3(0,-0.35,0),Vector3(100,0.5,100))
     for i in range(9):
         var x := -18.0 + float(i) * 4.5
         _box(self, "Barrier_%02d" % i, Vector3(x,0.45,-12.0), Vector3(3.8,1.3,0.65), concrete)
+        _add_collision_box(Vector3(x,0.45,-12.0),Vector3(3.8,1.3,0.65))
         _box(self, "IceTrim_%02d" % i, Vector3(x,1.13,-12.0), Vector3(3.8,0.08,0.72), ice)
     for i in range(6):
         var z := -22.0 - float(i) * 5.0
         _box(self, "Warehouse_%02d" % i, Vector3(22,2.8,z), Vector3(5.0,5.6,4.2), concrete)
+        _add_collision_box(Vector3(22,2.8,z),Vector3(5.0,5.6,4.2))
     for i in range(5):
         var x := -16.0 + i * 8.0
         var crate := Node3D.new()
         crate.position = Vector3(x,0.8,-28)
         add_child(crate)
         _box(crate, "CrateBody_%02d" % i, Vector3.ZERO, Vector3(2.1,1.6,2.1), hazard)
+        _add_collision_box(Vector3(x,0.8,-28),Vector3(2.1,1.6,2.1))
         for rail in range(4):
             _box(crate, "CrateBand_%d" % rail, Vector3(-0.54 + rail * 0.36,0,1.06), Vector3(0.055,1.55,0.035), ice)
         _box(crate, "CrateTopSeam", Vector3(0,0.82,0), Vector3(2.0,0.035,2.0), concrete)
     for i in range(5):
         var target := _make_target(Vector3(-10 + i * 5.0, 1.0, -18.0 - (i % 2) * 5.0))
         targets.append(target)
+
+func _add_collision_box(pos: Vector3, dimensions: Vector3) -> void:
+    var body := StaticBody3D.new()
+    body.position = pos
+    var collision := CollisionShape3D.new()
+    var shape := BoxShape3D.new()
+    shape.size = dimensions
+    collision.shape = shape
+    body.add_child(collision)
+    add_child(body)
 
 func _make_target(pos: Vector3) -> Node3D:
     var root := StaticBody3D.new()
@@ -229,7 +243,7 @@ func _make_target(pos: Vector3) -> Node3D:
 func _build_player() -> void:
     player_body = CharacterBody3D.new()
     player_body.name = "PlayerBody"
-    player_body.position = Vector3(0,0.12,0)
+    player_body.position = Vector3(0,-0.08,0)
     player_body.floor_snap_length = 0.25
     add_child(player_body)
     var body_collision := CollisionShape3D.new()
