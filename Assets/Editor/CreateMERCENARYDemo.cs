@@ -3,6 +3,8 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+using UnityEngine.EventSystems;
 using System.IO;
 
 public static class CreateMERCENARYDemo
@@ -94,6 +96,65 @@ public static class CreateMERCENARYDemo
         var renderer = snowFx.GetComponent<ParticleSystemRenderer>();
         renderer.renderMode = ParticleSystemRenderMode.Billboard;
 
+        // A simple first-person rifle proxy and hitscan weapon for the playable prototype.
+        var rifle = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        rifle.name = "M4-style Prototype Rifle";
+        rifle.transform.SetParent(cameraPivot.transform, false);
+        rifle.transform.localPosition = new Vector3(0.28f, -0.25f, 0.55f);
+        rifle.transform.localRotation = Quaternion.Euler(0f, 0f, 0f);
+        rifle.transform.localScale = new Vector3(0.16f, 0.18f, 0.72f);
+        rifle.GetComponent<Collider>().enabled = false;
+        rifle.GetComponent<Renderer>().sharedMaterial = metal;
+        var weapon = player.AddComponent<WeaponController>();
+        var weaponSerialized = new SerializedObject(weapon);
+        weaponSerialized.FindProperty("aimCamera").objectReferenceValue = cameraObject.GetComponent<Camera>();
+        weaponSerialized.ApplyModifiedPropertiesWithoutUndo();
+
+        // Damageable training targets.
+        for (int i = 0; i < 4; i++)
+        {
+            var target = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            target.name = "Training Target " + (i + 1);
+            target.transform.position = new Vector3(-6f + i * 4f, 1f, 13f);
+            target.transform.localScale = new Vector3(0.8f, 1f, 0.8f);
+            target.GetComponent<Renderer>().sharedMaterial = warning;
+            target.AddComponent<TargetDummy>();
+        }
+
+        // Mobile HUD: left movement stick, right look area, fire, jump and sprint.
+        var eventSystem = new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
+        var canvasObject = new GameObject("Mobile HUD", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+        var canvas = canvasObject.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvasObject.GetComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        canvasObject.GetComponent<CanvasScaler>().referenceResolution = new Vector2(1920f, 1080f);
+        canvasObject.GetComponent<CanvasScaler>().matchWidthOrHeight = 0.5f;
+
+        var lookArea = MakeHudImage("Right Look Area", canvasObject.transform, new Vector2(0.42f, 0f), new Vector2(1f, 1f),
+            new Vector2(0f, 0f), new Vector2(0f, 0f), new Color(1f, 1f, 1f, 0.015f));
+        var look = lookArea.AddComponent<TouchLookArea>();
+        var lookSerialized = new SerializedObject(look);
+        lookSerialized.FindProperty("player").objectReferenceValue = playerScript;
+        lookSerialized.ApplyModifiedPropertiesWithoutUndo();
+
+        var stick = MakeHudImage("Move Joystick", canvasObject.transform, new Vector2(0.035f, 0.06f), new Vector2(0.22f, 0.36f),
+            Vector2.zero, Vector2.zero, new Color(0.05f, 0.08f, 0.1f, 0.42f));
+        var stickHandle = MakeHudImage("Joystick Handle", stick.transform, new Vector2(0.25f, 0.25f), new Vector2(0.75f, 0.75f),
+            Vector2.zero, Vector2.zero, new Color(0.75f, 0.84f, 0.9f, 0.5f));
+        var joystick = stick.AddComponent<VirtualJoystick>();
+        var joySerialized = new SerializedObject(joystick);
+        joySerialized.FindProperty("background").objectReferenceValue = stick.GetComponent<RectTransform>();
+        joySerialized.FindProperty("handle").objectReferenceValue = stickHandle.GetComponent<RectTransform>();
+        joySerialized.FindProperty("player").objectReferenceValue = playerScript;
+        joySerialized.ApplyModifiedPropertiesWithoutUndo();
+
+        MakeActionButton(canvasObject.transform, "FIRE", new Vector2(0.82f, 0.12f), new Vector2(0.12f, 0.19f),
+            HoldActionButton.ActionType.Fire, playerScript, weapon);
+        MakeActionButton(canvasObject.transform, "JUMP", new Vector2(0.69f, 0.28f), new Vector2(0.075f, 0.12f),
+            HoldActionButton.ActionType.Jump, playerScript, weapon);
+        MakeActionButton(canvasObject.transform, "RUN", new Vector2(0.08f, 0.48f), new Vector2(0.075f, 0.12f),
+            HoldActionButton.ActionType.Sprint, playerScript, weapon);
+
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
         RenderSettings.ambientLight = new Color(0.28f, 0.34f, 0.42f);
         RenderSettings.fog = true;
@@ -105,6 +166,51 @@ public static class CreateMERCENARYDemo
         EditorSceneManager.SaveScene(scene, "Assets/Scenes/MERCENARY_WinterTest.unity");
         AssetDatabase.SaveAssets();
         Debug.Log("MERCENARY winter test scene generated.");
+    }
+
+
+    static GameObject MakeHudImage(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax,
+        Vector2 offsetMin, Vector2 offsetMax, Color color)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        go.transform.SetParent(parent, false);
+        var rect = go.GetComponent<RectTransform>();
+        rect.anchorMin = anchorMin;
+        rect.anchorMax = anchorMax;
+        rect.offsetMin = offsetMin;
+        rect.offsetMax = offsetMax;
+        var image = go.GetComponent<Image>();
+        image.color = color;
+        image.raycastTarget = true;
+        return go;
+    }
+
+    static void MakeActionButton(Transform parent, string label, Vector2 anchor, Vector2 size,
+        HoldActionButton.ActionType action, FirstPersonController player, WeaponController weapon)
+    {
+        var go = MakeHudImage(label + " Button", parent, anchor, anchor, -size * 540f, size * 540f,
+            new Color(0.08f, 0.12f, 0.16f, 0.62f));
+        var button = go.AddComponent<HoldActionButton>();
+        var serialized = new SerializedObject(button);
+        serialized.FindProperty("action").enumValueIndex = (int)action;
+        serialized.FindProperty("player").objectReferenceValue = player;
+        serialized.FindProperty("weapon").objectReferenceValue = weapon;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+
+        var textObject = new GameObject("Label", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
+        textObject.transform.SetParent(go.transform, false);
+        var textRect = textObject.GetComponent<RectTransform>();
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        textRect.offsetMin = Vector2.zero;
+        textRect.offsetMax = Vector2.zero;
+        var text = textObject.GetComponent<Text>();
+        text.text = label;
+        text.alignment = TextAnchor.MiddleCenter;
+        text.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+        text.fontSize = 28;
+        text.color = Color.white;
+        text.raycastTarget = false;
     }
 
     static Material MakeMaterial(string name, Color color, float metallic, float smoothness)
