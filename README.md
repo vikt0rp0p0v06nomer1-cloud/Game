@@ -37,3 +37,17 @@ in this repository. The first APK build has not yet been verified.
 - Add an in-game graphics menu and persistent touch-control editor.
 
 All game assets will be original or appropriately licensed; no Call of Duty game assets are included.
+
+
+## Weapon prototype update
+
+The current first-person weapon prototype now uses an original modular modern assault-rifle silhouette assembled from separate receiver, handguard, barrel, muzzle brake, adjustable stock, magazine, grip, optic, sights and accessory rails. It is a procedural placeholder model, not a final production weapon asset.
+
+Weapon handling includes:
+- Hold-to-aim touch control with smooth camera FOV zoom and weapon alignment.
+- Recoil kick with positional and rotational recovery.
+- Movement bob, idle sway and a lowered/tilted sprint pose.
+- Reload pose feedback and ammo-state HUD.
+- Automatic reload when the magazine runs dry and reserve ammunition remains.
+
+The visual direction is modern cinematic military FPS handling, taking broad inspiration from contemporary Call of Duty-era presentation while keeping the weapon design original. Final mesh detail, hand animations, reload choreography, audio, VFX and optimization still require in-engine testing and iteration.
