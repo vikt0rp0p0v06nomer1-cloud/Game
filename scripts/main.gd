@@ -19,8 +19,19 @@ var weapon_idle_position := Vector3(0.32,-0.28,-0.58)
 var weapon_sway := Vector2.ZERO
 var walk_phase := 0.0
 var fire_held := false
+var fire_touch := -1
 var last_fire := 0.0
 var fire_rate := 0.105
+var weapon_roots: Array[Node3D] = []
+var weapon_names := ["ASSAULT RIFLE", "SMG", "MARKSMAN"]
+var weapon_index := 0
+var magazine_capacity := 30
+var sliding := false
+var slide_timer := 0.0
+var slide_direction := Vector3.ZERO
+var slide_cooldown := 0.0
+var slide_camera_offset := 0.0
+var movement_fov := 78.0
 var camera: Camera3D
 var player_body: CharacterBody3D
 var muzzle_flash: MeshInstance3D
@@ -581,6 +592,71 @@ func _build_weapon() -> void:
     muzzle_light.light_energy = 0.0
     muzzle_light.omni_range = 5.0
     weapon_root.add_child(muzzle_light)
+    weapon_roots.append(weapon_root)
+    _build_alt_weapon("SMG", 1)
+    _build_alt_weapon("MARKSMAN", 2)
+
+func _build_alt_weapon(kind: String, index: int) -> void:
+    var root := Node3D.new()
+    root.name = kind + "_Weapon"
+    root.position = Vector3(0.32,-0.28,-0.58)
+    root.visible = false
+    camera.add_child(root)
+    var receiver := _weapon_surface(Color(0.055,0.064,0.068),0.36,0.78,0.14,0.19,0.03)
+    var polymer := _weapon_surface(Color(0.095,0.12,0.105),0.84,0.03,0.22,0.035,0.20)
+    var metal := _weapon_surface(Color(0.19,0.21,0.22),0.30,0.9,0.12,0.20)
+    if index == 1:
+        # Compact SMG: short receiver, oversized magazine and exposed barrel shroud.
+        _box(root,"SMG_Receiver",Vector3(0,-0.005,-0.05),Vector3(0.15,0.16,0.34),receiver)
+        _box(root,"SMG_Handguard",Vector3(0,-0.005,-0.31),Vector3(0.13,0.13,0.22),polymer)
+        _cylinder(root,"SMG_Barrel",Vector3(0,0.01,-0.54),0.029,0.28,metal).rotation_degrees.x = 90
+        _cylinder(root,"SMG_Suppressor",Vector3(0,0.01,-0.70),0.045,0.16,receiver).rotation_degrees.x = 90
+        _box(root,"SMG_Stock",Vector3(0,-0.04,0.25),Vector3(0.12,0.12,0.22),polymer)
+        _box(root,"SMG_Grip",Vector3(0,-0.19,0.06),Vector3(0.10,0.19,0.12),polymer)
+        _box(root,"SMG_Magazine",Vector3(0,-0.20,-0.07),Vector3(0.12,0.34,0.14),receiver)
+        _box(root,"SMG_Optic",Vector3(0,0.12,-0.10),Vector3(0.11,0.09,0.13),metal)
+        magazine_capacity = 40
+    else:
+        # Long marksman rifle with a heavy barrel, optic and precision stock.
+        _box(root,"DMR_Receiver",Vector3(0,0,0.02),Vector3(0.16,0.17,0.42),receiver)
+        _box(root,"DMR_Handguard",Vector3(0,-0.005,-0.39),Vector3(0.13,0.13,0.47),polymer)
+        _cylinder(root,"DMR_HeavyBarrel",Vector3(0,0.015,-0.79),0.037,0.62,metal).rotation_degrees.x = 90
+        _cylinder(root,"DMR_Muzzle",Vector3(0,0.015,-1.12),0.05,0.12,receiver).rotation_degrees.x = 90
+        _box(root,"DMR_Stock",Vector3(0,-0.04,0.34),Vector3(0.15,0.17,0.32),polymer)
+        _box(root,"DMR_Grip",Vector3(0,-0.21,0.13),Vector3(0.10,0.20,0.13),polymer)
+        _box(root,"DMR_Magazine",Vector3(0,-0.19,-0.04),Vector3(0.12,0.24,0.15),receiver)
+        _box(root,"DMR_Scope",Vector3(0,0.20,-0.10),Vector3(0.10,0.13,0.32),receiver)
+        _cylinder(root,"DMR_ScopeFront",Vector3(0,0.20,-0.29),0.065,0.025,metal).rotation_degrees.x = 90
+        magazine_capacity = 12
+    weapon_roots.append(root)
+
+func _switch_weapon() -> void:
+    if reloading or weapon_roots.is_empty(): return
+    weapon_roots[weapon_index].visible = false
+    weapon_index = (weapon_index + 1) % weapon_roots.size()
+    weapon_root = weapon_roots[weapon_index]
+    weapon_root.visible = true
+    weapon_magazine = null
+    weapon_bolt = null
+    weapon_charging_handle = null
+    muzzle_flash = null
+    muzzle_light = null
+    shell_casings.clear()
+    if weapon_index == 0:
+        magazine_capacity = 30
+        fire_rate = 0.105
+    elif weapon_index == 1:
+        magazine_capacity = 40
+        fire_rate = 0.075
+    else:
+        magazine_capacity = 12
+        fire_rate = 0.34
+    ammo = magazine_capacity
+    reserve =  magazine_capacity * (4 if weapon_index == 1 else (6 if weapon_index == 0 else 5))
+    aiming = false
+    _refresh_ammo()
+    if ammo_label:
+        ammo_label.text = "%s  |  %02d / %03d" % [weapon_names[weapon_index],ammo,reserve]
 
 func _build_hud() -> void:
     hud = CanvasLayer.new()
@@ -607,6 +683,8 @@ func _build_hud() -> void:
     _button("AIM",Vector2(0.75,0.82),Vector2(68,68),Callable(self,"_aim"))
     _button("RELOAD",Vector2(0.89,0.91),Vector2(86,48),Callable(self,"_reload"))
     _button("SPRINT",Vector2(0.16,0.91),Vector2(86,48),Callable(self,"_sprint"))
+    _button("SLIDE / DIVE",Vector2(0.29,0.91),Vector2(112,48),Callable(self,"_slide"))
+    _button("WEAPON",Vector2(0.70,0.93),Vector2(82,42),Callable(self,"_switch_weapon"))
     var hint := Label.new()
     hint.text = "MERCENARY  /  FROSTLINE"
     hint.position = Vector2(24,58)
@@ -692,7 +770,9 @@ func _fire() -> void:
         eject.tween_property(casing,"rotation",Vector3(5.2,3.8,4.4),0.34)
         eject.tween_property(casing,"scale",Vector3(0.001,0.001,0.001),0.38).set_delay(0.72)
         eject.chain().tween_callback(func(): casing.visible = false; casing.scale = Vector3.ONE)
-    recoil_kick = minf(recoil_kick + 0.022,0.11)
+    var recoil_scale := 1.45 if aiming else 1.0
+    recoil_kick = minf(recoil_kick + (0.018 if weapon_index == 1 else (0.038 if weapon_index == 2 else 0.024)) * recoil_scale,0.15)
+    player_body.rotate_y(sound_rng.randf_range(-0.0025,0.0025) * recoil_scale)
     camera.rotation.x = pitch + recoil_kick
     if muzzle_flash and muzzle_light:
         muzzle_flash.visible = true
@@ -732,7 +812,7 @@ func _aim() -> void:
     weapon_root.position = Vector3(0.0,-0.22,-0.48) if aiming else Vector3(0.32,-0.28,-0.58)
 
 func _reload() -> void:
-    if reloading or ammo == 30 or reserve <= 0: return
+    if reloading or ammo == magazine_capacity or reserve <= 0: return
     reloading = true
     if reload_audio:
         reload_audio.play()
@@ -746,7 +826,7 @@ func _reload() -> void:
     reload_motion.tween_interval(0.25)
     reload_motion.tween_property(weapon_root,"position",Vector3(0.32,-0.28,-0.58),0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
     reload_motion.parallel().tween_property(weapon_root,"rotation:z",0.0,0.30)
-    var needed: int = 30-ammo
+    var needed: int = magazine_capacity-ammo
     await get_tree().create_timer(1.55).timeout
     var loaded: int = mini(needed,reserve)
     ammo += loaded
@@ -756,6 +836,22 @@ func _reload() -> void:
 
 func _sprint() -> void:
     sprinting = not sprinting
+    if sprinting and aiming: aiming = false
+
+func _slide() -> void:
+    if sliding or slide_cooldown > 0.0 or not player_body.is_on_floor(): return
+    var input_dir := Vector3(move_vector.x,0.0,-move_vector.y)
+    if input_dir.length() < 0.15:
+        input_dir = Vector3(0,0,-1)
+    slide_direction = (player_body.global_transform.basis * input_dir.normalized()).normalized()
+    sliding = true
+    slide_timer = 0.78
+    slide_cooldown = 1.0
+    sprinting = false
+    aiming = false
+    move_velocity = slide_direction * 9.2
+    var slide_tween := create_tween()
+    slide_tween.tween_property(self,"slide_camera_offset",0.48,0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func _is_control_touch(pos: Vector2) -> bool:
     var view := get_viewport().get_visible_rect().size
@@ -769,6 +865,9 @@ func _is_control_touch(pos: Vector2) -> bool:
 func _input(event: InputEvent) -> void:
     if event is InputEventScreenTouch:
         if event.pressed:
+            var fire_zone := Rect2(get_viewport().size.x*0.79,get_viewport().size.y*0.67,get_viewport().size.x*0.20,get_viewport().size.y*0.22)
+            if fire_zone.has_point(event.position) and fire_touch == -1:
+                fire_touch = event.index
             if event.position.x < get_viewport().size.x * 0.43 and touch_move == -1 and not _is_control_touch(event.position):
                 touch_move = event.index
                 move_origin = event.position
@@ -780,6 +879,8 @@ func _input(event: InputEvent) -> void:
                 touch_look = event.index
                 look_last_position = event.position
         else:
+            if event.index == fire_touch:
+                fire_touch = -1
             if event.index == touch_move:
                 touch_move = -1
                 move_vector = Vector2.ZERO
@@ -787,7 +888,9 @@ func _input(event: InputEvent) -> void:
             if event.index == touch_look:
                 touch_look = -1
     elif event is InputEventScreenDrag:
-        if event.index == touch_move:
+        if event.index == fire_touch:
+            _apply_look(event.relative * 1.18)
+        elif event.index == touch_move:
             move_vector = (event.position - move_origin).limit_length(58.0) / 58.0
             joystick_knob.position = Vector2(42,42) + move_vector * 42.0
         elif event.index == touch_look:
@@ -822,7 +925,15 @@ func _process(delta: float) -> void:
     moving = input_vec.length() > 0.08
     var direction: Vector3 = (player_body.global_transform.basis * Vector3(input_vec.x,0.0,-input_vec.y)).normalized()
     var desired_velocity: Vector3 = direction * speed
-    move_velocity = move_velocity.move_toward(desired_velocity, (25.0 if moving else 32.0) * delta)
+    if sliding:
+        slide_timer -= delta
+        desired_velocity = slide_direction * lerpf(8.8,3.2,1.0-clampf(slide_timer/0.78,0.0,1.0))
+        if slide_timer <= 0.0:
+            sliding = false
+            var recover := create_tween()
+            recover.tween_property(self,"slide_camera_offset",0.0,0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+    move_velocity = move_velocity.move_toward(desired_velocity, (13.0 if sliding else (21.0 if moving else 28.0)) * delta)
+    slide_cooldown = maxf(0.0,slide_cooldown-delta)
     player_body.velocity.x = move_velocity.x
     player_body.velocity.z = move_velocity.z
     if not player_body.is_on_floor():
@@ -851,13 +962,15 @@ func _process(delta: float) -> void:
     var breath_roll := cos(weapon_breath_phase * 0.5) * (0.0015 if aiming else 0.003)
     var bob_y: float = sin(walk_phase) * 0.026 * bob_strength
     var bob_x: float = cos(walk_phase * 0.5) * 0.012 * bob_strength
-    camera.position = camera.position.lerp(camera_base_position + Vector3(bob_x,bob_y,0.0),delta*12.0)
+    var head_bob := Vector3(bob_x,bob_y,0.0)
+    var slide_offset := Vector3(0.0,-slide_camera_offset,0.0)
+    camera.position = camera.position.lerp(camera_base_position + head_bob + slide_offset,delta*(18.0 if sliding else 12.0))
     recoil_kick = lerpf(recoil_kick,0.0,delta*10.0)
     camera.rotation.x = pitch + recoil_kick
     var target_lean: float = -input_vec.x * 0.035 * bob_strength
     camera.rotation.z = lerpf(camera.rotation.z,target_lean,delta*7.0)
 
-    var target_fov: float = 48.0 if aiming else (86.0 if moving and sprinting else 78.0)
+    var target_fov: float = 48.0 if aiming else (94.0 if sliding else (89.0 if moving and sprinting else 78.0))
     camera.fov = lerpf(camera.fov,target_fov,delta*5.5)
     var target_pos: Vector3 = Vector3(0.0,-0.22,-0.48) if aiming else weapon_idle_position
     if sprinting and moving and not aiming:
