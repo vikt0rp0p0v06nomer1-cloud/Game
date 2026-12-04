@@ -1,10 +1,11 @@
-; MERCENARY Android FPS — Godot 4
+; MERCENARY mobile FPS - Godot 4
 config_version=5
 
 [application]
 config/name="MERCENARY"
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://Main.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
+config/description="Offline mobile first-person shooter"
 
 [display]
 window/size/viewport_width=1280
@@ -18,4 +19,4 @@ window/stretch/mode="canvas_items"
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/default_filters/use_nearest_mipmap_filter=false
-environment/defaults/default_clear_color=Color(0.025, 0.045, 0.07, 1)
+environment/defaults/default_clear_color=Color(0.025, 0.04, 0.065, 1)
