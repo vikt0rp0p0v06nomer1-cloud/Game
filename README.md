@@ -1,53 +1,37 @@
-# MERCENARY — Android FPS (Unity 6 URP)
+# MERCENARY — Android FPS
 
-MERCENARY is an original, offline, first-person military shooter for Android.
+Offline first-person shooter prototype for Android, built with **Godot 4.4.1**.
 
-## Engine and graphics
-- **Unity 6 + Universal Render Pipeline (URP)**; Doom is no longer the target engine.
-- HDR-capable URP pipeline, soft directional lighting, real-time shadows and cinematic post-processing.
-- Cold-weather test environment with snow particles, distance fog, concrete cover and metallic props.
-- Device-scaled graphics presets: Low / Balanced / High.
-- Landscape Android build target, ARM64, minimum Android 8.0.
+## Visual target
+- Mobile renderer (GL Compatibility) for broad Android GPU support.
+- Filmic tonemapping, stylized procedural sky, distance fog and restrained glow.
+- PBR metal / polymer materials, cold directional lighting and real-time shadows.
+- GPU snow particles with device-scaled particle count.
+- Procedural original modern rifle with optic, rail system, magazine, muzzle device and handling motion.
+- Quality scaling keeps effects restrained on lower-core devices.
 
-## Playable prototype foundation
-- First-person CharacterController movement with gravity and jump.
-- Mobile left virtual joystick, right-side touch camera, sprint, jump and fire buttons.
-- Hitscan rifle prototype, firing cadence, recoil/sway animation and damageable training targets.
-- Automated winter range scene generation for reproducible builds.
+## Playable prototype
+- Landscape, immersive full-screen Android build.
+- First-person movement, jump, sprint and touch look.
+- Left-side touch movement zone and right-side look zone.
+- Fire, aim, reload and sprint buttons.
+- Hitscan rifle, recoil, ammo and target range.
+- Entire scene and materials are generated locally; no network access or external game assets are required.
 
-## Repository layout
-- `Assets/Scripts/Player` — player movement and mobile touch controls.
-- `Assets/Scripts/Combat` — weapon firing, recoil motion and target health.
-- `Assets/Scripts/Settings` — adaptive mobile quality settings.
-- `Assets/Editor` — URP setup, winter test scene generator and Android build entry point.
-- `Packages/manifest.json` — URP 17, Input System, Timeline and UI packages.
+## Build APK
+GitHub Actions runs automatically on pushes to the default branch:
+**Actions → MERCENARY Android APK (Godot)**.
+The job exports build/Android/MERCENARY.apk and uploads the artifact
+**MERCENARY-Android-APK**. No Unity account or Unity license is required.
 
-## Android APK build
-The manual GitHub Actions workflow is **Actions → MERCENARY Unity Android Build → Run workflow**.
-It uses Unity Builder and uploads `MERCENARY-Unity-Android`.
+The Unity prototype sources are retained in Assets/ for reference; the Android APK
+workflow uses the Godot project at repository root.
 
-Before running it, configure a valid Unity Personal/Pro license in repository
-Settings → Secrets and variables → Actions as `UNITY_LICENSE`. The license is not stored
-in this repository. The first APK build has not yet been verified.
+## Performance approach
+The initial renderer uses Godot's mobile-compatible GL Compatibility path, one shadowed
+directional light, static range geometry, bounded snow particles, no screen-space
+reflections, no screen-space indirect lighting and no volumetric fog. This favors
+consistent frame pacing on mid-range Android devices. Visual quality can be raised
+through later device-tier presets after real-device profiling.
 
-## Planned next milestones
-- Replace the blockout rifle with original detailed weapon models and animation clips.
-- Add enemy AI, combat encounters, objectives, sound design and mission progression.
-- Build original winter/industrial maps with optimized PBR materials and effects.
-- Add an in-game graphics menu and persistent touch-control editor.
-
-All game assets will be original or appropriately licensed; no Call of Duty game assets are included.
-
-
-## Weapon prototype update
-
-The current first-person weapon prototype now uses an original modular modern assault-rifle silhouette assembled from separate receiver, handguard, barrel, muzzle brake, adjustable stock, magazine, grip, optic, sights and accessory rails. It is a procedural placeholder model, not a final production weapon asset.
-
-Weapon handling includes:
-- Hold-to-aim touch control with smooth camera FOV zoom and weapon alignment.
-- Recoil kick with positional and rotational recovery.
-- Movement bob, idle sway and a lowered/tilted sprint pose.
-- Reload pose feedback and ammo-state HUD.
-- Automatic reload when the magazine runs dry and reserve ammunition remains.
-
-The visual direction is modern cinematic military FPS handling, taking broad inspiration from contemporary Call of Duty-era presentation while keeping the weapon design original. Final mesh detail, hand animations, reload choreography, audio, VFX and optimization still require in-engine testing and iteration.
+All weapon and environment geometry is original procedural placeholder content.
