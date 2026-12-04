@@ -61,6 +61,9 @@ public static class CreateMERCENARYDemo
         cameraObject.AddComponent<Camera>();
         cameraObject.AddComponent<AudioListener>();
         cameraObject.GetComponent<Camera>().fieldOfView = 78f;
+        var cameraData = cameraObject.AddComponent<UniversalAdditionalCameraData>();
+        cameraData.renderPostProcessing = true;
+        cameraData.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
         player.AddComponent<FirstPersonController>();
         var playerScript = player.GetComponent<FirstPersonController>();
         var serialized = new SerializedObject(playerScript);
@@ -159,6 +162,26 @@ public static class CreateMERCENARYDemo
             HoldActionButton.ActionType.Jump, playerScript, weapon);
         MakeActionButton(canvasObject.transform, "RUN", new Vector2(0.08f, 0.48f), new Vector2(0.075f, 0.12f),
             HoldActionButton.ActionType.Sprint, playerScript, weapon);
+
+        var postVolumeObject = new GameObject("Global Cinematic Volume");
+        var volume = postVolumeObject.AddComponent<Volume>();
+        volume.isGlobal = true;
+        volume.priority = 1f;
+        var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+        var bloom = profile.Add<Bloom>(true);
+        bloom.intensity.value = 0.18f;
+        bloom.threshold.value = 1.1f;
+        var color = profile.Add<ColorAdjustments>(true);
+        color.postExposure.value = 0.1f;
+        color.contrast.value = 12f;
+        color.saturation.value = -8f;
+        var vignette = profile.Add<Vignette>(true);
+        vignette.intensity.value = 0.18f;
+        vignette.smoothness.value = 0.55f;
+        var tone = profile.Add<Tonemapping>(true);
+        tone.mode.value = TonemappingMode.ACES;
+        volume.sharedProfile = profile;
+        AssetDatabase.CreateAsset(profile, "Assets/Settings/MERCENARY_PostFX.asset");
 
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
         RenderSettings.ambientLight = new Color(0.28f, 0.34f, 0.42f);
