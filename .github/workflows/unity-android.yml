@@ -29,7 +29,7 @@ jobs:
         with:
           projectPath: .
           targetPlatform: Android
-          buildMethod: UnityEditor.BuildPipeline.BuildPlayer
+          buildMethod: MERCENARYAndroidBuild.PerformBuild
           androidAppBundle: false
           customParameters: -nographics
 
