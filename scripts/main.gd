@@ -17,6 +17,7 @@ var move_vector := Vector2.ZERO
 var look_last_position := Vector2.ZERO
 var weapon_idle_position := Vector3(0.32,-0.28,-0.58)
 var weapon_sway := Vector2.ZERO
+var weapon_swap_offset := Vector3.ZERO
 var walk_phase := 0.0
 var fire_held := false
 var fire_touch := -1
@@ -639,11 +640,9 @@ func _switch_weapon() -> void:
     weapon_index = (weapon_index + 1) % weapon_roots.size()
     weapon_root = weapon_roots[weapon_index]
     weapon_root.visible = true
-    weapon_root.position = Vector3(0.36,-0.52,-0.40)
+    weapon_swap_offset = Vector3(0.04,-0.24,0.18)
     var swap_tween := create_tween()
-    swap_tween.tween_property(weapon_root,"position",Vector3(0.32,-0.28,-0.58),0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-    swap_tween.parallel().tween_property(weapon_root,"rotation",Vector3(-0.08,0.0,0.10),0.10)
-    swap_tween.tween_property(weapon_root,"rotation",Vector3.ZERO,0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+    swap_tween.tween_property(self,"weapon_swap_offset",Vector3.ZERO,0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
     weapon_magazine = null
     weapon_bolt = null
     weapon_charging_handle = null
@@ -984,6 +983,7 @@ func _process(delta: float) -> void:
     if sprinting and moving and not aiming:
         target_pos += Vector3(0.025,-0.11,0.13)
     target_pos.y += breath_y
+    target_pos += weapon_swap_offset
     var bob: Vector3 = Vector3(bob_x*0.8,bob_y*0.7,absf(cos(walk_phase))*0.014*bob_strength)
     target_pos += bob
     target_pos.x += weapon_sway.x
