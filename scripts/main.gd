@@ -94,8 +94,16 @@ func _build_world() -> void:
 	add_child(sun)
 
 	var ground_mat := _mat(Color(0.62, 0.72, 0.78), 0.05, 0.92)
-	var ground := _box(self, Vector3(0, -0.35, -16), Vector3(90, 0.6, 100), ground_mat, "Snowfield")
+	var floor_body := StaticBody3D.new()
+	floor_body.position = Vector3(0, -0.35, -16)
+	add_child(floor_body)
+	var ground := _box(floor_body, Vector3.ZERO, Vector3(90, 0.6, 100), ground_mat, "Snowfield")
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var floor_collision := CollisionShape3D.new()
+	var floor_shape := BoxShape3D.new()
+	floor_shape.size = Vector3(90, 0.6, 100)
+	floor_collision.shape = floor_shape
+	floor_body.add_child(floor_collision)
 
 	var concrete := _mat(Color(0.19, 0.25, 0.29), 0.22, 0.78)
 	var dark_metal := _mat(Color(0.055, 0.075, 0.085), 0.82, 0.28)
@@ -112,11 +120,17 @@ func _build_world() -> void:
 		_box(self, Vector3(x, 0.05, -36), Vector3(0.16, 0.08, 0.8), hazard, "Range marking")
 		_box(self, Vector3(x, 0.05, -4), Vector3(0.16, 0.08, 0.8), hazard, "Range marking")
 	for i in range(4):
-		var target := Node3D.new()
+		var target := StaticBody3D.new()
 		target.position = Vector3(-5.0 + float(i) * 3.3, 0.0, -24.0 - float(i % 2) * 7.0)
 		add_child(target)
 		_box(target, Vector3(0, 1.1, 0), Vector3(0.75, 1.35, 0.18), dark_metal, "Target plate")
 		_box(target, Vector3(0, 1.1, -0.11), Vector3(0.25, 0.65, 0.04), hazard, "Target center")
+		var target_collision := CollisionShape3D.new()
+		var target_shape := BoxShape3D.new()
+		target_shape.size = Vector3(0.75, 1.35, 0.2)
+		target_collision.shape = target_shape
+		target_collision.position.y = 1.1
+		target.add_child(target_collision)
 		targets.append(target)
 	for i in range(12):
 		var crate := _box(self, Vector3(-13 + float(i % 4) * 8.5, 0.65, -12 - float(i / 4) * 13), Vector3(2.0, 1.3, 1.7), concrete, "Supply crate")
@@ -261,11 +275,15 @@ func _button(parent: Control, title: String, offset: Vector2, size: Vector2, act
 			b.button_down.connect(func(): sprinting = true)
 			b.button_up.connect(func(): sprinting = false)
 		"jump":
-			b.pressed.connect(func(): if player.is_on_floor(): player.velocity.y = 5.2)
+			b.pressed.connect(_jump)
 
 func _update_ammo() -> void:
 	if is_instance_valid(ammo_label):
 		ammo_label.text = "%02d  /  %03d" % [ammo, reserve]
+
+func _jump() -> void:
+	if player.is_on_floor():
+		player.velocity.y = 5.2
 
 func _reload() -> void:
 	if reload_clock <= 0 and ammo < 30 and reserve > 0:
