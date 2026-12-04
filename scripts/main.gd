@@ -86,6 +86,19 @@ func _detail_mat(base: Color, scale: float, rough: float, metal: float = 0.0, sn
     material.set_shader_parameter("bump_strength", 0.035 if quality_tier >= 1 else 0.018)
     return material
 
+func _weapon_surface(base: Color, rough: float, metal: float, grain: float, scratches: float, camo: float = 0.0) -> ShaderMaterial:
+    var material := ShaderMaterial.new()
+    material.shader = preload("res://shaders/weapon_surface.gdshader")
+    material.set_shader_parameter("base_color",base)
+    material.set_shader_parameter("roughness_value",rough)
+    material.set_shader_parameter("metallic_value",metal)
+    material.set_shader_parameter("grain_scale",72.0 if metal > 0.5 else 48.0)
+    material.set_shader_parameter("grain_strength",grain)
+    material.set_shader_parameter("scratch_strength",scratches)
+    material.set_shader_parameter("camo_strength",camo)
+    material.set_shader_parameter("camo_color",Color(0.12,0.145,0.12,1.0))
+    return material
+
 func _mat(color: Color, rough := 0.8, metallic := 0.0) -> StandardMaterial3D:
     var m := StandardMaterial3D.new()
     m.albedo_color = color
@@ -395,9 +408,10 @@ func _build_weapon() -> void:
     weapon_root = Node3D.new()
     weapon_root.position = Vector3(0.32,-0.28,-0.58)
     camera.add_child(weapon_root)
-    var dark := _textured_mat(Color(0.045,0.058,0.066),0.19,0.27,0.78)
-    var polymer := _textured_mat(Color(0.105,0.125,0.12),0.11,0.82,0.05)
-    var steel := _mat(Color(0.19,0.22,0.23),0.22,0.92)
+    # Layered PBR finishes: anodized receiver, stippled polymer and worn parkerized steel.
+    var dark := _weapon_surface(Color(0.045,0.052,0.058),0.34,0.82,0.12,0.16,0.025)
+    var polymer := _weapon_surface(Color(0.085,0.105,0.095),0.86,0.04,0.20,0.025,0.24)
+    var steel := _weapon_surface(Color(0.16,0.18,0.19),0.29,0.91,0.11,0.21,0.0)
     var glass := _mat(Color(0.12,0.34,0.42,0.78),0.12,0.65)
     _box(weapon_root,"UpperReceiver",Vector3(0,0,0),Vector3(0.16,0.17,0.48),dark)
     _box(weapon_root,"LowerReceiver",Vector3(0,-0.105,0.045),Vector3(0.15,0.09,0.34),polymer)
