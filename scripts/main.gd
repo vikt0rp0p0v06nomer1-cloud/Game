@@ -22,6 +22,7 @@ var fire_held := false
 var last_fire := 0.0
 var fire_rate := 0.105
 var camera: Camera3D
+var player_body: CharacterBody3D
 var weapon_root: Node3D
 var hud: CanvasLayer
 var ammo_label: Label
@@ -226,6 +227,18 @@ func _make_target(pos: Vector3) -> Node3D:
     return root
 
 func _build_player() -> void:
+    player_body = CharacterBody3D.new()
+    player_body.name = "PlayerBody"
+    player_body.position = Vector3(0,0.12,0)
+    player_body.floor_snap_length = 0.25
+    add_child(player_body)
+    var body_collision := CollisionShape3D.new()
+    var capsule := CapsuleShape3D.new()
+    capsule.radius = 0.34
+    capsule.height = 1.82
+    body_collision.shape = capsule
+    body_collision.position.y = 0.91
+    player_body.add_child(body_collision)
     camera = Camera3D.new()
     camera.name = "PlayerCamera"
     camera.current = true
@@ -234,7 +247,7 @@ func _build_player() -> void:
     camera.position = camera_base_position
     camera.near = 0.06
     camera.far = 180.0
-    add_child(camera)
+    player_body.add_child(camera)
 
 func _build_weapon() -> void:
     weapon_root = Node3D.new()
@@ -483,7 +496,7 @@ func _input(event: InputEvent) -> void:
         get_tree().quit()
 
 func _apply_look(delta_look: Vector2) -> void:
-    rotate_y(-delta_look.x * LOOK_SENS * 1.65)
+    player_body.rotate_y(-delta_look.x * LOOK_SENS * 1.65)
     camera.rotate_x(-delta_look.y * LOOK_SENS * 1.45)
     camera.rotation.x = clamp(camera.rotation.x,-1.3,1.3)
     weapon_sway.x = clamp(weapon_sway.x + delta_look.x * 0.0008,-0.07,0.07)
@@ -500,10 +513,16 @@ func _process(delta: float) -> void:
     if Input.is_key_pressed(KEY_D): input_vec.x += 1.0
     input_vec = input_vec.limit_length(1.0)
     moving = input_vec.length() > 0.08
-    var direction: Vector3 = (transform.basis * Vector3(input_vec.x,0.0,-input_vec.y)).normalized()
+    var direction: Vector3 = (player_body.global_transform.basis * Vector3(input_vec.x,0.0,-input_vec.y)).normalized()
     var desired_velocity: Vector3 = direction * speed
     move_velocity = move_velocity.move_toward(desired_velocity, (25.0 if moving else 32.0) * delta)
-    global_position += move_velocity * delta
+    player_body.velocity.x = move_velocity.x
+    player_body.velocity.z = move_velocity.z
+    if not player_body.is_on_floor():
+        player_body.velocity.y -= 18.0 * delta
+    else:
+        player_body.velocity.y = -0.5
+    player_body.move_and_slide()
 
     if moving:
         walk_phase += delta * (11.5 if sprinting else 8.0)
