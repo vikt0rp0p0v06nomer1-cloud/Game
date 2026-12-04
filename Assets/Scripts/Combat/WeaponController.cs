@@ -7,7 +7,7 @@ public sealed class WeaponController : MonoBehaviour
     [SerializeField] float range = 120f;
     [SerializeField] int damage = 25;
     [SerializeField] ParticleSystem muzzleFlash;
-    [SerializeField] AudioSource shotAudio;
+    [SerializeField] AudioSource shotAudio;\n    [SerializeField] WeaponMotion weaponMotion;
     float nextShot;
     bool firing;
 
@@ -30,7 +30,7 @@ public sealed class WeaponController : MonoBehaviour
     public void Fire()
     {
         if (aimCamera == null) return;
-        if (muzzleFlash != null) muzzleFlash.Play();
+        if (muzzleFlash != null) muzzleFlash.Play();\n        if (weaponMotion != null) weaponMotion.Kick();
         if (shotAudio != null) shotAudio.Play();
 
         var ray = aimCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
