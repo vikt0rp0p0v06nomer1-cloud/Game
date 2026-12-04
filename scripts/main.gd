@@ -543,9 +543,9 @@ func _build_weapon() -> void:
     core_mesh.height = 0.11
     flash_core.mesh = core_mesh
     flash_core.material_override = flash_material
-    flash_core.position = muzzle_flash.position
-    flash_core.visible = false
-    weapon_root.add_child(flash_core)
+    flash_core.position = Vector3.ZERO
+    flash_core.visible = true
+    muzzle_flash.add_child(flash_core)
     for casing_index in range(3):
         var casing := MeshInstance3D.new()
         casing.name = "SpentCasing_%d" % casing_index
@@ -854,13 +854,14 @@ func _process(delta: float) -> void:
     target_pos.x += weapon_sway.x
     target_pos.y += weapon_sway.y
     weapon_sway = weapon_sway.lerp(Vector2.ZERO,delta*5.0)
-    weapon_root.position = weapon_root.position.lerp(target_pos,delta*(8.0 if aiming else 9.0))
-    var desired_roll := weapon_sway.x*0.35 + target_lean*0.45 + breath_roll
-    if sprinting and moving and not aiming:
-        desired_roll += 0.045
-    weapon_root.rotation.z = lerpf(weapon_root.rotation.z,desired_roll,delta*8.0)
-    weapon_root.rotation.x = lerpf(weapon_root.rotation.x,0.0,delta*9.0)
-    weapon_root.rotation.y = lerpf(weapon_root.rotation.y,weapon_sway.x*0.18,delta*7.0)
+    if not reloading:
+        weapon_root.position = weapon_root.position.lerp(target_pos,delta*(8.0 if aiming else 9.0))
+        var desired_roll := weapon_sway.x*0.35 + target_lean*0.45 + breath_roll
+        if sprinting and moving and not aiming:
+            desired_roll += 0.045
+        weapon_root.rotation.z = lerpf(weapon_root.rotation.z,desired_roll,delta*8.0)
+        weapon_root.rotation.x = lerpf(weapon_root.rotation.x,0.0,delta*9.0)
+        weapon_root.rotation.y = lerpf(weapon_root.rotation.y,weapon_sway.x*0.18,delta*7.0)
     if fire_held:
         _fire()
 
