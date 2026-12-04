@@ -639,6 +639,11 @@ func _switch_weapon() -> void:
     weapon_index = (weapon_index + 1) % weapon_roots.size()
     weapon_root = weapon_roots[weapon_index]
     weapon_root.visible = true
+    weapon_root.position = Vector3(0.36,-0.52,-0.40)
+    var swap_tween := create_tween()
+    swap_tween.tween_property(weapon_root,"position",Vector3(0.32,-0.28,-0.58),0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+    swap_tween.parallel().tween_property(weapon_root,"rotation",Vector3(-0.08,0.0,0.10),0.10)
+    swap_tween.tween_property(weapon_root,"rotation",Vector3.ZERO,0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
     weapon_magazine = null
     weapon_bolt = null
     weapon_charging_handle = null
@@ -843,7 +848,7 @@ func _sprint() -> void:
 
 func _slide() -> void:
     if sliding or slide_cooldown > 0.0 or not player_body.is_on_floor(): return
-    var input_dir := Vector3(move_vector.x,0.0,-move_vector.y)
+    var input_dir := Vector3(move_vector.x,0.0,move_vector.y)
     if input_dir.length() < 0.15:
         input_dir = Vector3(0,0,-1)
     slide_direction = (player_body.global_transform.basis * input_dir.normalized()).normalized()
