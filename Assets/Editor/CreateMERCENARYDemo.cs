@@ -162,6 +162,9 @@ public static class CreateMERCENARYDemo
             HoldActionButton.ActionType.Jump, playerScript, weapon);
         MakeActionButton(canvasObject.transform, "RUN", new Vector2(0.08f, 0.48f), new Vector2(0.075f, 0.12f),
             HoldActionButton.ActionType.Sprint, playerScript, weapon);
+        MakeActionButton(canvasObject.transform, "RELOAD", new Vector2(0.82f, 0.39f), new Vector2(0.09f, 0.1f),
+            HoldActionButton.ActionType.Reload, playerScript, weapon);
+        MakeAmmoCounter(canvasObject.transform, weapon);
 
         var postVolumeObject = new GameObject("Global Cinematic Volume");
         var volume = postVolumeObject.AddComponent<Volume>();
@@ -272,6 +275,27 @@ public static class CreateMERCENARYDemo
         text.fontSize = 28;
         text.color = Color.white;
         text.raycastTarget = false;
+    }
+
+
+    static void MakeAmmoCounter(Transform parent, WeaponController weapon)
+    {
+        var go = new GameObject("Ammo Counter", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text), typeof(WeaponHUD));
+        go.transform.SetParent(parent, false);
+        var rect = go.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0.82f, 0.78f);
+        rect.anchorMax = new Vector2(0.97f, 0.9f);
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+        var text = go.GetComponent<Text>();
+        text.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+        text.fontSize = 36;
+        text.alignment = TextAnchor.MiddleCenter;
+        text.color = Color.white;
+        var hud = new SerializedObject(go.GetComponent<WeaponHUD>());
+        hud.FindProperty("weapon").objectReferenceValue = weapon;
+        hud.FindProperty("ammoText").objectReferenceValue = text;
+        hud.ApplyModifiedPropertiesWithoutUndo();
     }
 
     static Material MakeMaterial(string name, Color color, float metallic, float smoothness)
