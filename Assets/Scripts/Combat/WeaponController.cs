@@ -6,6 +6,13 @@ public sealed class WeaponController : MonoBehaviour
     [SerializeField] float roundsPerMinute = 540f;
     [SerializeField] float range = 120f;
     [SerializeField] int damage = 25;
+    [SerializeField] int magazineSize = 30;
+    [SerializeField] int reserveAmmo = 120;
+    [SerializeField] float reloadDuration = 1.65f;
+    int ammoInMagazine = 30;
+    bool reloading;
+    public int AmmoInMagazine => ammoInMagazine;
+    public int ReserveAmmo => reserveAmmo;
     [SerializeField] ParticleSystem muzzleFlash;
     [SerializeField] AudioSource shotAudio;\n    [SerializeField] WeaponMotion weaponMotion;
     float nextShot;
@@ -20,7 +27,8 @@ public sealed class WeaponController : MonoBehaviour
 
     void Update()
     {
-        if (firing && Time.time >= nextShot)
+        if (reloading) return;
+        if (firing && Time.time >= nextShot && ammoInMagazine > 0)
         {
             nextShot = Time.time + 60f / Mathf.Max(roundsPerMinute, 1f);
             Fire();
