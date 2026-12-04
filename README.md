@@ -2,28 +2,38 @@
 
 MERCENARY is an original, offline, first-person military shooter for Android.
 
-## Engine and rendering
-- **Unity 6 (6000.0 LTS line) + Universal Render Pipeline (URP)**.
-- Physically based materials, real-time lighting and shadows, post-processing-ready renderer.
-- Snow, fog, particles, weapon animation and environment effects.
-- Android landscape orientation with touch controls.
-- Scalable quality presets for Snapdragon 680–685 / Helio G85–G99 and 4–6 GB RAM.
+## Engine and graphics
+- **Unity 6 + Universal Render Pipeline (URP)**; Doom is no longer the target engine.
+- HDR-capable URP pipeline, soft directional lighting, real-time shadows and cinematic post-processing.
+- Cold-weather test environment with snow particles, distance fog, concrete cover and metallic props.
+- Device-scaled graphics presets: Low / Balanced / High.
+- Landscape Android build target, ARM64, minimum Android 8.0.
 
-## Current project state
-The project is migrating away from the experimental UZDoom build. Doom is no longer the game engine target.
-The Unity project foundation and initial playable graybox are being added in stages. The first milestone is a
-native Unity scene with first-person movement, mobile input hooks, a winter test environment and a scalable
-URP configuration. Final APK publication happens only after the Unity Android build pipeline is configured.
+## Playable prototype foundation
+- First-person CharacterController movement with gravity and jump.
+- Mobile left virtual joystick, right-side touch camera, sprint, jump and fire buttons.
+- Hitscan rifle prototype, firing cadence, recoil/sway animation and damageable training targets.
+- Automated winter range scene generation for reproducible builds.
 
-## Build requirements
-- Unity 6 editor with Android Build Support, Android SDK/NDK tools and OpenJDK.
-- Universal Render Pipeline package (declared in `Packages/manifest.json`).
-- The GitHub Actions Unity build requires a valid Unity Personal/Pro license activation configured
-  as a repository secret; do not commit license files or credentials.
+## Repository layout
+- `Assets/Scripts/Player` — player movement and mobile touch controls.
+- `Assets/Scripts/Combat` — weapon firing, recoil motion and target health.
+- `Assets/Scripts/Settings` — adaptive mobile quality settings.
+- `Assets/Editor` — URP setup, winter test scene generator and Android build entry point.
+- `Packages/manifest.json` — URP 17, Input System, Timeline and UI packages.
 
-## Planned graphics presets
-- **Low:** baked lighting, reduced shadows and particles, 30 FPS target.
-- **Balanced:** selected real-time shadows, medium effects, 45/60 FPS target where supported.
-- **High:** higher shadow resolution, richer particles and post effects, device permitting.
+## Android APK build
+The manual GitHub Actions workflow is **Actions → MERCENARY Unity Android Build → Run workflow**.
+It uses Unity Builder and uploads `MERCENARY-Unity-Android`.
+
+Before running it, configure a valid Unity Personal/Pro license in repository
+Settings → Secrets and variables → Actions as `UNITY_LICENSE`. The license is not stored
+in this repository. The first APK build has not yet been verified.
+
+## Planned next milestones
+- Replace the blockout rifle with original detailed weapon models and animation clips.
+- Add enemy AI, combat encounters, objectives, sound design and mission progression.
+- Build original winter/industrial maps with optimized PBR materials and effects.
+- Add an in-game graphics menu and persistent touch-control editor.
 
 All game assets will be original or appropriately licensed; no Call of Duty game assets are included.
