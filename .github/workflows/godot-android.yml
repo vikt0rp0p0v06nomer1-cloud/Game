@@ -27,6 +27,13 @@ jobs:
           JAVA_BIN="$(readlink -f "$(command -v javac)")"
           JAVA_HOME_DIR="$(dirname "$(dirname "$JAVA_BIN")")"
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/opt/android-sdk}}"
+          SDKMANAGER="$(find "$SDK_DIR" /opt /usr/local -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager not found in Android SDK installation"
+            find "$SDK_DIR" -maxdepth 4 -type d | head -n 100
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
           mkdir -p "$HOME/.config/godot"
           cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
           [gd_resource type="EditorSettings" format=3]
@@ -37,6 +44,8 @@ jobs:
           keytool -genkeypair -v -keystore /tmp/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           echo "JAVA_HOME=$JAVA_HOME_DIR"
           echo "ANDROID_SDK=$SDK_DIR"
+          ls "$SDK_DIR/platforms"
+          ls "$SDK_DIR/build-tools"
           ls "$HOME/.local/share/godot/export_templates/4.4.1.stable/"
       - name: Validate project scripts
         run: godot --headless --editor --path . --quit
