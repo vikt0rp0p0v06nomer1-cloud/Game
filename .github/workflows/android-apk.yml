@@ -1,67 +1,16 @@
-name: MERCENARY Android APK (UZDoom)
+name: Legacy MERCENARY UZDoom test build
 
-concurrency:
-  group: mercenary-android-build
-  cancel-in-progress: true
-
+# Kept only for reference; Doom is no longer the target engine.
+# Manual-only so normal project commits do not produce obsolete APKs.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  build:
+  legacy-doom-build:
+    if: false
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout MERCENARY configuration
-        uses: actions/checkout@v4
-
-      - name: Checkout Android Doom engine
-        uses: actions/checkout@v4
-        with:
-          repository: ZandronumGT/GZDoom-Android-2026-prebuild
-          ref: 39c5448ce8ce84b420e93de12800818af900a816
-          path: engine
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Brand engine app as MERCENARY
-        working-directory: engine
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          gradle = Path("doom/build.gradle.kts")
-          s = gradle.read_text()
-          s = s.replace('applicationId = "com.msa.freedoom"', 'applicationId = "com.mercenary.mobile"')
-          gradle.write_text(s)
-          strings = Path("doom/src/main/res/values/strings.xml")
-          s = strings.read_text()
-          s = s.replace('<string name="app_name">Freedoom</string>', '<string name="app_name">MERCENARY</string>')
-          s = s.replace('Welcome to Freedoom', 'Welcome to MERCENARY')
-          s = s.replace('A complete, free Doom-engine game powered by GZDoom.', 'A mobile FPS powered by the UZDoom engine.')
-          strings.write_text(s)
-          PY
-          # Upstream repository contains a developer-specific macOS JDK path.
-          # Remove it so Gradle uses the JDK installed by setup-java on GitHub Actions.
-          sed -i '/^org\.gradle\.java\.home=/d' gradle.properties
-
-      - name: Build Android APK
-        working-directory: engine
-        run: |
-          chmod +x gradlew
-          ./gradlew :doom:assembleDebug --no-daemon
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: MERCENARY-UZDoom-Android
-          path: engine/doom/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+      - run: echo "UZDoom build disabled. MERCENARY is migrating to Unity 6 URP."
