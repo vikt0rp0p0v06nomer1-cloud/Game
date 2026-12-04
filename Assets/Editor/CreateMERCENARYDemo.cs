@@ -43,7 +43,7 @@ public static class CreateMERCENARYDemo
         }
 
         var player = new GameObject("Player");
-        player.transform.position = new Vector3(0f, 1.1f, -18f);
+        player.transform.position = new Vector3(0f, 0f, -18f);
         var controller = player.AddComponent<CharacterController>();
         controller.height = 1.8f;
         controller.radius = 0.34f;
@@ -105,6 +105,7 @@ public static class CreateMERCENARYDemo
         rifle.transform.localScale = new Vector3(0.16f, 0.18f, 0.72f);
         rifle.GetComponent<Collider>().enabled = false;
         rifle.GetComponent<Renderer>().sharedMaterial = metal;
+        rifle.AddComponent<WeaponMotion>();
         var weapon = player.AddComponent<WeaponController>();
         var weaponSerialized = new SerializedObject(weapon);
         weaponSerialized.FindProperty("aimCamera").objectReferenceValue = cameraObject.GetComponent<Camera>();
