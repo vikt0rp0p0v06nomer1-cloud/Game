@@ -103,23 +103,45 @@ public static class CreateMERCENARYDemo
         var renderer = snowFx.GetComponent<ParticleSystemRenderer>();
         renderer.renderMode = ParticleSystemRenderMode.Billboard;
 
-        // A simple first-person rifle proxy and hitscan weapon for the playable prototype.
-        var rifle = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        rifle.name = "M4-style Prototype Rifle";
-        rifle.transform.SetParent(cameraPivot.transform, false);
-        rifle.transform.localPosition = new Vector3(0.28f, -0.25f, 0.55f);
-        rifle.transform.localRotation = Quaternion.Euler(0f, 0f, 0f);
-        rifle.transform.localScale = new Vector3(0.16f, 0.18f, 0.72f);
-        rifle.GetComponent<Collider>().enabled = false;
-        rifle.GetComponent<Renderer>().sharedMaterial = metal;
-        var weaponMotion = rifle.AddComponent<WeaponMotion>();
+        // Original modern modular assault-rifle silhouette: receiver, handguard, barrel,
+        // adjustable stock, optic, rail hardware, magazine and grip.
+        var weaponRoot = new GameObject("MERCENARY Modular Assault Rifle");
+        weaponRoot.transform.SetParent(cameraPivot.transform, false);
+        weaponRoot.transform.localPosition = new Vector3(0.28f, -0.25f, 0.55f);
+        weaponRoot.transform.localRotation = Quaternion.identity;
+
+        var gunmetal = MakeMaterial("Weapon Gunmetal", new Color(0.045f, 0.055f, 0.062f), 0.88f, 0.62f);
+        var polymer = MakeMaterial("Weapon Polymer", new Color(0.075f, 0.085f, 0.078f), 0.12f, 0.28f);
+        var steel = MakeMaterial("Weapon Steel", new Color(0.24f, 0.27f, 0.29f), 0.92f, 0.72f);
+        var opticGlass = MakeMaterial("Optic Lens", new Color(0.035f, 0.16f, 0.19f), 0.65f, 0.9f);
+
+        MakeWeaponPart(weaponRoot.transform, "Upper Receiver", PrimitiveType.Cube, new Vector3(0f, 0f, 0.02f), new Vector3(0.17f, 0.15f, 0.42f), gunmetal);
+        MakeWeaponPart(weaponRoot.transform, "Lower Receiver", PrimitiveType.Cube, new Vector3(0f, -0.105f, -0.015f), new Vector3(0.145f, 0.095f, 0.31f), polymer);
+        MakeWeaponPart(weaponRoot.transform, "Free Float Handguard", PrimitiveType.Cube, new Vector3(0f, 0.005f, 0.39f), new Vector3(0.145f, 0.13f, 0.38f), polymer);
+        MakeWeaponPart(weaponRoot.transform, "Barrel", PrimitiveType.Cylinder, new Vector3(0f, 0.015f, 0.69f), new Vector3(0.027f, 0.19f, 0.027f), steel, Quaternion.Euler(90f, 0f, 0f));
+        MakeWeaponPart(weaponRoot.transform, "Muzzle Brake", PrimitiveType.Cylinder, new Vector3(0f, 0.015f, 0.89f), new Vector3(0.045f, 0.045f, 0.045f), gunmetal, Quaternion.Euler(90f, 0f, 0f));
+        MakeWeaponPart(weaponRoot.transform, "Adjustable Stock", PrimitiveType.Cube, new Vector3(0f, -0.015f, -0.34f), new Vector3(0.16f, 0.15f, 0.28f), polymer);
+        MakeWeaponPart(weaponRoot.transform, "Stock Buffer Tube", PrimitiveType.Cylinder, new Vector3(0f, -0.015f, -0.17f), new Vector3(0.045f, 0.045f, 0.18f), steel, Quaternion.Euler(90f, 0f, 0f));
+        MakeWeaponPart(weaponRoot.transform, "Magazine", PrimitiveType.Cube, new Vector3(0f, -0.245f, 0.02f), new Vector3(0.105f, 0.24f, 0.16f), polymer, Quaternion.Euler(-7f, 0f, 0f));
+        MakeWeaponPart(weaponRoot.transform, "Pistol Grip", PrimitiveType.Cube, new Vector3(0f, -0.22f, -0.105f), new Vector3(0.095f, 0.22f, 0.105f), polymer, Quaternion.Euler(-12f, 0f, 0f));
+        MakeWeaponPart(weaponRoot.transform, "Optic Mount", PrimitiveType.Cube, new Vector3(0f, 0.105f, 0.12f), new Vector3(0.075f, 0.055f, 0.15f), steel);
+        MakeWeaponPart(weaponRoot.transform, "Compact Red Dot Optic", PrimitiveType.Cube, new Vector3(0f, 0.17f, 0.12f), new Vector3(0.11f, 0.09f, 0.13f), gunmetal);
+        MakeWeaponPart(weaponRoot.transform, "Optic Lens", PrimitiveType.Cube, new Vector3(0f, 0.17f, 0.19f), new Vector3(0.075f, 0.052f, 0.008f), opticGlass);
+        MakeWeaponPart(weaponRoot.transform, "Top Picatinny Rail", PrimitiveType.Cube, new Vector3(0f, 0.09f, 0.38f), new Vector3(0.07f, 0.018f, 0.48f), steel);
+        MakeWeaponPart(weaponRoot.transform, "Left Accessory Rail", PrimitiveType.Cube, new Vector3(-0.082f, 0.005f, 0.39f), new Vector3(0.018f, 0.045f, 0.31f), steel);
+        MakeWeaponPart(weaponRoot.transform, "Right Accessory Rail", PrimitiveType.Cube, new Vector3(0.082f, 0.005f, 0.39f), new Vector3(0.018f, 0.045f, 0.31f), steel);
+        MakeWeaponPart(weaponRoot.transform, "Front Sight", PrimitiveType.Cube, new Vector3(0f, 0.105f, 0.61f), new Vector3(0.025f, 0.075f, 0.035f), steel);
+        MakeWeaponPart(weaponRoot.transform, "Charging Handle", PrimitiveType.Cube, new Vector3(0f, 0.085f, -0.08f), new Vector3(0.11f, 0.025f, 0.055f), steel);
+        MakeWeaponPart(weaponRoot.transform, "Trigger Guard", PrimitiveType.Cube, new Vector3(0f, -0.17f, 0.04f), new Vector3(0.09f, 0.018f, 0.1f), steel);
+
+        var weaponMotion = weaponRoot.AddComponent<WeaponMotion>();
         var motionSerialized = new SerializedObject(weaponMotion);
         motionSerialized.FindProperty("player").objectReferenceValue = player.GetComponent<FirstPersonController>();
         motionSerialized.ApplyModifiedPropertiesWithoutUndo();
         var weapon = player.AddComponent<WeaponController>();
         var weaponSerialized = new SerializedObject(weapon);
         weaponSerialized.FindProperty("aimCamera").objectReferenceValue = cameraObject.GetComponent<Camera>();
-        weaponSerialized.FindProperty("weaponMotion").objectReferenceValue = rifle.GetComponent<WeaponMotion>();
+        weaponSerialized.FindProperty("weaponMotion").objectReferenceValue = weaponRoot.GetComponent<WeaponMotion>();
         weaponSerialized.ApplyModifiedPropertiesWithoutUndo();
 
         // Damageable training targets.
@@ -168,6 +190,8 @@ public static class CreateMERCENARYDemo
             HoldActionButton.ActionType.Sprint, playerScript, weapon);
         MakeActionButton(canvasObject.transform, "RELOAD", new Vector2(0.82f, 0.39f), new Vector2(0.09f, 0.1f),
             HoldActionButton.ActionType.Reload, playerScript, weapon);
+        MakeActionButton(canvasObject.transform, "ADS", new Vector2(0.69f, 0.12f), new Vector2(0.075f, 0.12f),
+            HoldActionButton.ActionType.Aim, playerScript, weapon);
         MakeAmmoCounter(canvasObject.transform, weapon);
         MakeCrosshair(canvasObject.transform);
 
@@ -256,6 +280,22 @@ public static class CreateMERCENARYDemo
             QualitySettings.renderPipeline = pipeline;
         }
         AssetDatabase.SaveAssets();
+    }
+
+
+    static GameObject MakeWeaponPart(Transform parent, string name, PrimitiveType shape,
+        Vector3 localPosition, Vector3 localScale, Material material, Quaternion? localRotation = null)
+    {
+        var part = GameObject.CreatePrimitive(shape);
+        part.name = name;
+        part.transform.SetParent(parent, false);
+        part.transform.localPosition = localPosition;
+        part.transform.localScale = localScale;
+        if (localRotation.HasValue) part.transform.localRotation = localRotation.Value;
+        var collider = part.GetComponent<Collider>();
+        if (collider != null) Object.DestroyImmediate(collider);
+        part.GetComponent<Renderer>().sharedMaterial = material;
+        return part;
     }
 
     static GameObject MakeHudImage(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax,
