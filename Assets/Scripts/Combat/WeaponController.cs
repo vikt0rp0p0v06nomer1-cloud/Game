@@ -85,11 +85,13 @@ public sealed class WeaponController : MonoBehaviour
     {
         reloading = true;
         firing = false;
+        if (weaponMotion != null) weaponMotion.SetReloading(true);
         yield return new WaitForSeconds(reloadDuration);
         int needed = magazineSize - ammoInMagazine;
         int loaded = Mathf.Min(needed, reserveAmmo);
         ammoInMagazine += loaded;
         reserveAmmo -= loaded;
         reloading = false;
+        if (weaponMotion != null) weaponMotion.SetReloading(false);
     }
 }
