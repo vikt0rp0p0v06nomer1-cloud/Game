@@ -30,6 +30,9 @@ var weapon_root: Node3D
 var weapon_bolt: Node3D
 var weapon_magazine: Node3D
 var weapon_charging_handle: Node3D
+var shell_casings: Array[MeshInstance3D] = []
+var shell_casing_cursor := 0
+var weapon_breath_phase := 0.0
 var hud: CanvasLayer
 var ammo_label: Label
 var joystick_base: Panel
@@ -516,10 +519,13 @@ func _build_weapon() -> void:
         _box(weapon_root,"GloveFingerRidge_%d" % finger,Vector3(0.11,-0.205,0.045+finger*0.035),Vector3(0.105,0.012,0.012),polymer)
     muzzle_flash = MeshInstance3D.new()
     muzzle_flash.name = "MuzzleFlash"
-    var flash_mesh := SphereMesh.new()
-    flash_mesh.radius = 0.075
-    flash_mesh.height = 0.19
+    var flash_mesh := CylinderMesh.new()
+    flash_mesh.top_radius = 0.008
+    flash_mesh.bottom_radius = 0.105
+    flash_mesh.height = 0.24
+    flash_mesh.radial_segments = 9
     muzzle_flash.mesh = flash_mesh
+    muzzle_flash.rotation_degrees.x = 90
     var flash_material := StandardMaterial3D.new()
     flash_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
     flash_material.albedo_color = Color(1.0,0.62,0.18,0.92)
@@ -530,6 +536,30 @@ func _build_weapon() -> void:
     muzzle_flash.position = Vector3(0,0.015,-1.02)
     muzzle_flash.visible = false
     weapon_root.add_child(muzzle_flash)
+    var flash_core := MeshInstance3D.new()
+    flash_core.name = "MuzzleFlashCore"
+    var core_mesh := SphereMesh.new()
+    core_mesh.radius = 0.045
+    core_mesh.height = 0.11
+    flash_core.mesh = core_mesh
+    flash_core.material_override = flash_material
+    flash_core.position = muzzle_flash.position
+    flash_core.visible = false
+    weapon_root.add_child(flash_core)
+    for casing_index in range(3):
+        var casing := MeshInstance3D.new()
+        casing.name = "SpentCasing_%d" % casing_index
+        var casing_mesh := CylinderMesh.new()
+        casing_mesh.top_radius = 0.009
+        casing_mesh.bottom_radius = 0.009
+        casing_mesh.height = 0.045
+        casing_mesh.radial_segments = 8
+        casing.mesh = casing_mesh
+        casing.material_override = _mat(Color(0.56,0.39,0.16),0.28,0.82)
+        casing.position = Vector3(0.115,0.035,-0.02)
+        casing.visible = false
+        weapon_root.add_child(casing)
+        shell_casings.append(casing)
     muzzle_light = OmniLight3D.new()
     muzzle_light.name = "MuzzleLight"
     muzzle_light.position = muzzle_flash.position
@@ -636,6 +666,18 @@ func _fire() -> void:
         var handle_tween := create_tween()
         handle_tween.tween_property(weapon_charging_handle,"position:z",0.16,0.035)
         handle_tween.tween_property(weapon_charging_handle,"position:z",0.12,0.075)
+    if not shell_casings.is_empty():
+        var casing: MeshInstance3D = shell_casings[shell_casing_cursor]
+        shell_casing_cursor = (shell_casing_cursor + 1) % shell_casings.size()
+        casing.visible = true
+        casing.position = Vector3(0.115,0.035,-0.02)
+        casing.rotation = Vector3.ZERO
+        var eject := create_tween()
+        eject.set_parallel(true)
+        eject.tween_property(casing,"position",Vector3(0.42,0.20,0.10),0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+        eject.tween_property(casing,"rotation",Vector3(5.2,3.8,4.4),0.34)
+        eject.tween_property(casing,"scale",Vector3(0.001,0.001,0.001),0.38).set_delay(0.72)
+        eject.chain().tween_callback(func(): casing.visible = false; casing.scale = Vector3.ONE)
     recoil_kick = minf(recoil_kick + 0.022,0.11)
     camera.rotation.x = pitch + recoil_kick
     if muzzle_flash and muzzle_light:
@@ -790,6 +832,9 @@ func _process(delta: float) -> void:
 
     var bob_strength: float = 1.0 if moving else 0.0
     if aiming: bob_strength *= 0.35
+    weapon_breath_phase += delta * (1.4 if moving else 0.72)
+    var breath_y := sin(weapon_breath_phase) * (0.0018 if aiming else 0.0038)
+    var breath_roll := cos(weapon_breath_phase * 0.5) * (0.0015 if aiming else 0.003)
     var bob_y: float = sin(walk_phase) * 0.026 * bob_strength
     var bob_x: float = cos(walk_phase * 0.5) * 0.012 * bob_strength
     camera.position = camera.position.lerp(camera_base_position + Vector3(bob_x,bob_y,0.0),delta*12.0)
@@ -801,13 +846,19 @@ func _process(delta: float) -> void:
     var target_fov: float = 48.0 if aiming else (86.0 if moving and sprinting else 78.0)
     camera.fov = lerpf(camera.fov,target_fov,delta*5.5)
     var target_pos: Vector3 = Vector3(0.0,-0.22,-0.48) if aiming else weapon_idle_position
+    if sprinting and moving and not aiming:
+        target_pos += Vector3(0.025,-0.11,0.13)
+    target_pos.y += breath_y
     var bob: Vector3 = Vector3(bob_x*0.8,bob_y*0.7,absf(cos(walk_phase))*0.014*bob_strength)
     target_pos += bob
     target_pos.x += weapon_sway.x
     target_pos.y += weapon_sway.y
     weapon_sway = weapon_sway.lerp(Vector2.ZERO,delta*5.0)
     weapon_root.position = weapon_root.position.lerp(target_pos,delta*(8.0 if aiming else 9.0))
-    weapon_root.rotation.z = lerpf(weapon_root.rotation.z,weapon_sway.x*0.35 + target_lean*0.45,delta*8.0)
+    var desired_roll := weapon_sway.x*0.35 + target_lean*0.45 + breath_roll
+    if sprinting and moving and not aiming:
+        desired_roll += 0.045
+    weapon_root.rotation.z = lerpf(weapon_root.rotation.z,desired_roll,delta*8.0)
     weapon_root.rotation.x = lerpf(weapon_root.rotation.x,0.0,delta*9.0)
     weapon_root.rotation.y = lerpf(weapon_root.rotation.y,weapon_sway.x*0.18,delta*7.0)
     if fire_held:
