@@ -21,6 +21,8 @@ var weapon_swap_offset := Vector3.ZERO
 var walk_phase := 0.0
 var fire_held := false
 var fire_touch := -1
+var fire_last_position := Vector2.ZERO
+var beacon_light: OmniLight3D
 var button_drag_touch := -1
 var button_drag_offset := Vector2.ZERO
 var control_buttons: Array[Button] = []
@@ -239,6 +241,7 @@ func _build_world() -> void:
     add_child(flakes)
     _build_distant_ridge()
     _build_ground_detail()
+    _build_ambient_beacon()
 
     var snow := _detail_mat(Color(0.72, 0.82, 0.88), 0.42, 0.96, 0.0, 1.0)
     var ice := _detail_mat(Color(0.18, 0.31, 0.38), 1.8, 0.24, 0.28)
@@ -275,6 +278,23 @@ func _build_world() -> void:
         var target := _make_target(Vector3(-10 + i * 5.0, 1.0, -18.0 - (i % 2) * 5.0))
         targets.append(target)
 
+
+func _build_ambient_beacon() -> void:
+    var base := _box(self,"SignalBeaconBase",Vector3(22,5.72,-22),Vector3(0.34,0.16,0.34),_mat(Color(0.10,0.14,0.16),0.42,0.6))
+    var glow := StandardMaterial3D.new()
+    glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    glow.albedo_color = Color(1.0,0.22,0.06)
+    glow.emission_enabled = true
+    glow.emission = Color(1.0,0.08,0.015)
+    glow.emission_energy_multiplier = 2.0
+    _cylinder(self,"SignalBeaconLens",Vector3(22,5.84,-22),0.12,0.12,glow)
+    beacon_light = OmniLight3D.new()
+    beacon_light.name = "SignalBeaconLight"
+    beacon_light.position = Vector3(22,5.95,-22)
+    beacon_light.light_color = Color(1.0,0.18,0.06)
+    beacon_light.omni_range = 7.0
+    beacon_light.light_energy = 0.0
+    add_child(beacon_light)
 
 func _build_distant_ridge() -> void:
     # A single instanced mesh draws the complete low-poly mountain silhouette.
@@ -946,6 +966,9 @@ func _slide() -> void:
     slide_tween.tween_property(self,"slide_camera_offset",0.48,0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func _is_control_touch(pos: Vector2) -> bool:
+    if editor_button and editor_button.get_global_rect().has_point(pos): return true
+    for b in control_buttons:
+        if b.get_global_rect().has_point(pos): return true
     var view := get_viewport().get_visible_rect().size
     var n := Vector2(pos.x / maxf(view.x,1.0),pos.y / maxf(view.y,1.0))
     if n.x > 0.68 and n.y > 0.66:
@@ -966,6 +989,7 @@ func _input(event: InputEvent) -> void:
                     break
             if fire_rect.has_point(event.position) and fire_touch == -1 and not editing_controls:
                 fire_touch = event.index
+                fire_last_position = event.position
                 fire_held = true
             if event.position.x < get_viewport().size.x * 0.43 and touch_move == -1 and not _is_control_touch(event.position):
                 touch_move = event.index
@@ -994,7 +1018,10 @@ func _input(event: InputEvent) -> void:
         if event.index == button_drag_touch and editing_controls:
             _drag_button(event.position)
         elif event.index == fire_touch:
-            _apply_look(event.relative * 2.0)
+            var fire_delta: Vector2 = event.position - fire_last_position
+            if fire_delta.length_squared() < 0.01: fire_delta = event.relative
+            fire_last_position = event.position
+            _apply_look(fire_delta * 1.85)
         elif event.index == touch_move:
             move_vector = (event.position - move_origin).limit_length(58.0) / 58.0
             joystick_knob.position = Vector2(42,42) + move_vector * 42.0
@@ -1018,6 +1045,8 @@ func _apply_look(delta_look: Vector2) -> void:
 
 func _process(delta: float) -> void:
     game_clock += delta
+    if beacon_light:
+        beacon_light.light_energy = 0.0 if sin(game_clock*3.2) < 0.35 else 0.8
     _update_dynamic_resolution(delta)
     for i in range(targets.size()):
         var target := targets[i]
