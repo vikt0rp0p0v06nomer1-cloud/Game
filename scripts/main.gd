@@ -23,6 +23,9 @@ var last_fire := 0.0
 var fire_rate := 0.105
 var camera: Camera3D
 var player_body: CharacterBody3D
+var muzzle_flash: MeshInstance3D
+var muzzle_light: OmniLight3D
+var recoil_kick := 0.0
 var weapon_root: Node3D
 var hud: CanvasLayer
 var ammo_label: Label
@@ -329,6 +332,29 @@ func _build_weapon() -> void:
     weapon_root.add_child(right_arm)
     _box(weapon_root,"SupportGlove",Vector3(-0.12,-0.17,-0.36),Vector3(0.14,0.09,0.16),glove)
     _box(weapon_root,"GripGlove",Vector3(0.11,-0.19,0.10),Vector3(0.12,0.10,0.13),glove)
+    muzzle_flash = MeshInstance3D.new()
+    muzzle_flash.name = "MuzzleFlash"
+    var flash_mesh := SphereMesh.new()
+    flash_mesh.radius = 0.075
+    flash_mesh.height = 0.19
+    muzzle_flash.mesh = flash_mesh
+    var flash_material := StandardMaterial3D.new()
+    flash_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    flash_material.albedo_color = Color(1.0,0.62,0.18,0.92)
+    flash_material.emission_enabled = true
+    flash_material.emission = Color(1.0,0.34,0.06)
+    flash_material.emission_energy_multiplier = 3.0
+    muzzle_flash.material_override = flash_material
+    muzzle_flash.position = Vector3(0,0.015,-1.02)
+    muzzle_flash.visible = false
+    weapon_root.add_child(muzzle_flash)
+    muzzle_light = OmniLight3D.new()
+    muzzle_light.name = "MuzzleLight"
+    muzzle_light.position = muzzle_flash.position
+    muzzle_light.light_color = Color(1.0,0.48,0.16)
+    muzzle_light.light_energy = 0.0
+    muzzle_light.omni_range = 5.0
+    weapon_root.add_child(muzzle_light)
 
 func _build_hud() -> void:
     hud = CanvasLayer.new()
@@ -419,6 +445,15 @@ func _fire() -> void:
     _refresh_ammo()
     weapon_root.position.z += 0.055
     weapon_root.rotation.x -= 0.035
+    recoil_kick = minf(recoil_kick + 0.022,0.11)
+    camera.rotation.x = pitch + recoil_kick
+    if muzzle_flash and muzzle_light:
+        muzzle_flash.visible = true
+        muzzle_light.light_energy = 1.8
+        var flash_tween := create_tween()
+        flash_tween.tween_interval(0.045)
+        flash_tween.tween_callback(func(): muzzle_flash.visible = false)
+        flash_tween.parallel().tween_property(muzzle_light,"light_energy",0.0,0.09)
     if weapon_audio:
         weapon_audio.play()
     var query := PhysicsRayQueryParameters3D.create(camera.global_position,camera.global_position-camera.global_transform.basis.z*100.0)
@@ -511,8 +546,8 @@ func _input(event: InputEvent) -> void:
 
 func _apply_look(delta_look: Vector2) -> void:
     player_body.rotate_y(-delta_look.x * LOOK_SENS * 1.65)
-    camera.rotate_x(-delta_look.y * LOOK_SENS * 1.45)
-    camera.rotation.x = clamp(camera.rotation.x,-1.3,1.3)
+    pitch = clampf(pitch - delta_look.y * LOOK_SENS * 1.45,-1.3,1.3)
+    camera.rotation.x = pitch + recoil_kick
     weapon_sway.x = clamp(weapon_sway.x + delta_look.x * 0.0008,-0.07,0.07)
     weapon_sway.y = clamp(weapon_sway.y + delta_look.y * 0.0006,-0.05,0.05)
 
@@ -554,6 +589,8 @@ func _process(delta: float) -> void:
     var bob_y: float = sin(walk_phase) * 0.026 * bob_strength
     var bob_x: float = cos(walk_phase * 0.5) * 0.012 * bob_strength
     camera.position = camera.position.lerp(camera_base_position + Vector3(bob_x,bob_y,0.0),delta*12.0)
+    recoil_kick = lerpf(recoil_kick,0.0,delta*10.0)
+    camera.rotation.x = pitch + recoil_kick
     var target_lean: float = -input_vec.x * 0.035 * bob_strength
     camera.rotation.z = lerpf(camera.rotation.z,target_lean,delta*7.0)
 
