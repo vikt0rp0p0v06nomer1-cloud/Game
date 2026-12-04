@@ -442,7 +442,7 @@ func _input(event: InputEvent) -> void:
             move_vector = (event.position - move_origin).limit_length(58.0) / 58.0
             joystick_knob.position = Vector2(42,42) + move_vector * 42.0
         elif event.index == touch_look:
-            var delta_look := event.position - look_last_position
+            var delta_look: Vector2 = event.position - look_last_position
             if delta_look.length_squared() < 0.01:
                 delta_look = event.relative
             look_last_position = event.position
