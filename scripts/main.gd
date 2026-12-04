@@ -28,9 +28,8 @@ func _ready() -> void:
     _build_hud()
 
 func _configure_quality() -> void:
-    var ram_gb := int(OS.get_memory_info().get("physical", 4294967296) / 1073741824)
     var cores := OS.get_processor_count()
-    quality_scale = 1.0 if ram_gb >= 6 and cores >= 8 else (0.85 if ram_gb >= 4 else 0.7)
+    quality_scale = 1.0 if cores >= 8 else (0.85 if cores >= 6 else 0.7)
     get_viewport().scaling_3d_scale = quality_scale
     get_viewport().msaa_3d = Viewport.MSAA_2X if quality_scale >= 0.85 else Viewport.MSAA_DISABLED
 
@@ -84,6 +83,31 @@ func _build_world() -> void:
     sun.shadow_enabled = quality_scale >= 0.85
     sun.directional_shadow_max_distance = 55.0
     add_child(sun)
+
+    # Low-cost volumetric-feel snowfall: GPU particles, no CPU-per-flake updates.
+    var flakes := GPUParticles3D.new()
+    flakes.amount = 260 if quality_scale >= 0.85 else 120
+    flakes.lifetime = 9.0
+    flakes.position = Vector3(0, 7, -10)
+    flakes.visibility_aabb = AABB(Vector3(-35,-8,-35), Vector3(70,20,70))
+    var particle_material := ParticleProcessMaterial.new()
+    particle_material.direction = Vector3(0.1,-1.0,0.05)
+    particle_material.spread = 12.0
+    particle_material.initial_velocity_min = 0.8
+    particle_material.initial_velocity_max = 1.8
+    particle_material.gravity = Vector3(0,-0.25,0)
+    particle_material.scale_min = 0.025
+    particle_material.scale_max = 0.055
+    flakes.process_material = particle_material
+    var flake_mesh := SphereMesh.new()
+    flake_mesh.radius = 0.025
+    flake_mesh.height = 0.05
+    var flake_mat := StandardMaterial3D.new()
+    flake_mat.albedo_color = Color(0.82,0.92,1.0,0.72)
+    flake_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    flake_mesh.material = flake_mat
+    flakes.draw_pass_1 = flake_mesh
+    add_child(flakes)
 
     var snow := _mat(Color(0.72, 0.82, 0.88), 0.95)
     var ice := _mat(Color(0.18, 0.31, 0.38), 0.32, 0.18)
