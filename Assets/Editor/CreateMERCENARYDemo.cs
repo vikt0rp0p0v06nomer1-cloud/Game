@@ -169,6 +169,7 @@ public static class CreateMERCENARYDemo
         MakeActionButton(canvasObject.transform, "RELOAD", new Vector2(0.82f, 0.39f), new Vector2(0.09f, 0.1f),
             HoldActionButton.ActionType.Reload, playerScript, weapon);
         MakeAmmoCounter(canvasObject.transform, weapon);
+        MakeCrosshair(canvasObject.transform);
 
         var postVolumeObject = new GameObject("Global Cinematic Volume");
         var volume = postVolumeObject.AddComponent<Volume>();
@@ -301,6 +302,37 @@ public static class CreateMERCENARYDemo
         text.raycastTarget = false;
     }
 
+
+
+    static void MakeCrosshair(Transform parent)
+    {
+        var root = new GameObject("Center Crosshair", typeof(RectTransform));
+        root.transform.SetParent(parent, false);
+        var rect = root.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0.5f, 0.5f);
+        rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = Vector2.zero;
+        rect.sizeDelta = new Vector2(34f, 34f);
+
+        AddCrosshairPiece(root.transform, "Top", new Vector2(0f, 8f), new Vector2(2f, 8f));
+        AddCrosshairPiece(root.transform, "Bottom", new Vector2(0f, -8f), new Vector2(2f, 8f));
+        AddCrosshairPiece(root.transform, "Left", new Vector2(-8f, 0f), new Vector2(8f, 2f));
+        AddCrosshairPiece(root.transform, "Right", new Vector2(8f, 0f), new Vector2(8f, 2f));
+    }
+
+    static void AddCrosshairPiece(Transform parent, string name, Vector2 position, Vector2 size)
+    {
+        var piece = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        piece.transform.SetParent(parent, false);
+        var rect = piece.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0.5f, 0.5f);
+        rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = position;
+        rect.sizeDelta = size;
+        var image = piece.GetComponent<Image>();
+        image.color = new Color(0.92f, 0.97f, 1f, 0.88f);
+        image.raycastTarget = false;
+    }
 
     static void MakeAmmoCounter(Transform parent, WeaponController weapon)
     {
