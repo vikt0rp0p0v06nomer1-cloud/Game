@@ -49,6 +49,9 @@ jobs:
           s = s.replace('A complete, free Doom-engine game powered by GZDoom.', 'A mobile FPS powered by the UZDoom engine.')
           strings.write_text(s)
           PY
+          # Upstream repository contains a developer-specific macOS JDK path.
+          # Remove it so Gradle uses the JDK installed by setup-java on GitHub Actions.
+          sed -i '/^org\.gradle\.java\.home=/d' gradle.properties
 
       - name: Build Android APK
         working-directory: engine
