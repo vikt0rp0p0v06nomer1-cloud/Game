@@ -32,7 +32,8 @@ var ammo_label: Label
 var joystick_base: Panel
 var joystick_knob: Panel
 var targets: Array[Node3D] = []
-var quality_scale := 1.0
+var quality_scale := 0.82
+var quality_tier := 1
 var move_velocity := Vector3.ZERO
 var camera_base_position := Vector3(0,1.62,0)
 var footstep_clock := 0.0
@@ -51,13 +52,14 @@ func _ready() -> void:
     _setup_audio()
 
 func _configure_quality() -> void:
+    # Conservative mobile tiers; process memory is not a device RAM estimate.
     var cores: int = OS.get_processor_count()
-    var ram_mb: int = int(OS.get_static_memory_usage() / 1048576)
-    quality_scale = 1.0 if cores >= 8 else (0.85 if cores >= 6 else 0.7)
-    if ram_mb > 0 and ram_mb > 2200:
-        quality_scale = minf(quality_scale, 0.85)
-    get_viewport().scaling_3d_scale = quality_scale
-    get_viewport().msaa_3d = Viewport.MSAA_2X if quality_scale >= 0.85 else Viewport.MSAA_DISABLED
+    quality_tier = 2 if cores >= 8 else (1 if cores >= 6 else 0)
+    quality_scale = 0.90 if quality_tier == 2 else (0.82 if quality_tier == 1 else 0.72)
+    var viewport := get_viewport()
+    viewport.scaling_3d_scale = quality_scale
+    viewport.msaa_3d = Viewport.MSAA_2X if quality_tier == 2 else Viewport.MSAA_DISABLED
+    viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 
 func _detail_mat(base: Color, scale: float, rough: float, metal: float = 0.0, snow_mode: float = 0.0) -> ShaderMaterial:
     var material := ShaderMaterial.new()
@@ -67,7 +69,8 @@ func _detail_mat(base: Color, scale: float, rough: float, metal: float = 0.0, sn
     material.set_shader_parameter("roughness_value", rough)
     material.set_shader_parameter("metallic_value", metal)
     material.set_shader_parameter("snow_layer", snow_mode)
-    material.set_shader_parameter("detail_strength", 0.62)
+    material.set_shader_parameter("detail_strength", 0.78 if quality_tier >= 1 else 0.58)
+    material.set_shader_parameter("bump_strength", 0.035 if quality_tier >= 1 else 0.018)
     return material
 
 func _mat(color: Color, rough := 0.8, metallic := 0.0) -> StandardMaterial3D:
@@ -81,11 +84,11 @@ func _textured_mat(base: Color, frequency: float, rough: float, metal: float = 0
     var noise := FastNoiseLite.new()
     noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
     noise.frequency = frequency
-    noise.fractal_octaves = 4
-    noise.fractal_gain = 0.55
+    noise.fractal_octaves = 3
+    noise.fractal_gain = 0.48
     var tex := NoiseTexture2D.new()
-    tex.width = 256
-    tex.height = 256
+    tex.width = 128
+    tex.height = 128
     tex.seamless = true
     tex.noise = noise
     var m := StandardMaterial3D.new()
@@ -140,9 +143,12 @@ func _build_world() -> void:
     e.fog_enabled = true
     e.fog_light_color = Color(0.58, 0.69, 0.76)
     e.fog_density = 0.008
-    e.glow_enabled = true
-    e.glow_intensity = 0.35
-    e.glow_strength = 0.55
+    e.glow_enabled = quality_tier >= 1
+    e.glow_intensity = 0.28
+    e.glow_strength = 0.48
+    e.glow_bloom = 0.08
+    e.reflected_light_source = Environment.REFLECTION_SOURCE_BG
+    e.tonemap_white = 6.0
     env.environment = e
     add_child(env)
 
@@ -150,13 +156,15 @@ func _build_world() -> void:
     sun.rotation_degrees = Vector3(-42, -28, 0)
     sun.light_color = Color(0.78, 0.88, 1.0)
     sun.light_energy = 1.35
-    sun.shadow_enabled = quality_scale >= 0.85
-    sun.directional_shadow_max_distance = 55.0
+    sun.shadow_enabled = quality_tier >= 1
+    sun.directional_shadow_max_distance = 38.0 if quality_tier == 1 else 48.0
+    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+    sun.light_angular_distance = 0.8
     add_child(sun)
 
     # Low-cost volumetric-feel snowfall: GPU particles, no CPU-per-flake updates.
     var flakes := GPUParticles3D.new()
-    flakes.amount = 260 if quality_scale >= 0.85 else 120
+    flakes.amount = 220 if quality_tier == 2 else (140 if quality_tier == 1 else 72)
     flakes.lifetime = 9.0
     flakes.position = Vector3(0, 7, -10)
     flakes.visibility_aabb = AABB(Vector3(-35,-8,-35), Vector3(70,20,70))
@@ -185,6 +193,10 @@ func _build_world() -> void:
     var hazard := _detail_mat(Color(0.34, 0.39, 0.36), 2.4, 0.78, 0.0)
     _box(self, "Snowfield", Vector3(0,-0.35,0), Vector3(100,0.5,100), snow)
     _add_collision_box(Vector3(0,-0.35,0),Vector3(100,0.5,100))
+    var drift_mat := _detail_mat(Color(0.52, 0.66, 0.74), 0.72, 0.98, 0.0, 1.0)
+    for i in range(7):
+        var drift := _box(self, "SnowDrift_%02d" % i, Vector3(-24.0 + i * 7.8, -0.04, -7.0 - float(i % 3) * 9.0), Vector3(5.8, 0.42, 1.25), drift_mat)
+        drift.rotation_degrees.y = -8.0 + float(i % 4) * 5.0
     for i in range(9):
         var x := -18.0 + float(i) * 4.5
         _box(self, "Barrier_%02d" % i, Vector3(x,0.45,-12.0), Vector3(3.8,1.3,0.65), concrete)
@@ -194,6 +206,8 @@ func _build_world() -> void:
         var z := -22.0 - float(i) * 5.0
         _box(self, "Warehouse_%02d" % i, Vector3(22,2.8,z), Vector3(5.0,5.6,4.2), concrete)
         _add_collision_box(Vector3(22,2.8,z),Vector3(5.0,5.6,4.2))
+        _box(self, "WarehousePanel_%02d" % i, Vector3(19.46,2.9,z), Vector3(0.045,4.7,3.35), ice)
+        _box(self, "WarehouseLintel_%02d" % i, Vector3(19.42,5.45,z), Vector3(0.12,0.18,4.0), hazard)
     for i in range(5):
         var x := -16.0 + i * 8.0
         var crate := Node3D.new()
@@ -264,7 +278,7 @@ func _build_player() -> void:
     camera_base_position = Vector3(0,1.62,0)
     camera.position = camera_base_position
     camera.near = 0.06
-    camera.far = 180.0
+    camera.far = 135.0
     player_body.add_child(camera)
 
 func _build_weapon() -> void:
