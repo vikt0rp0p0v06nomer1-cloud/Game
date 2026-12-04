@@ -40,7 +40,7 @@ public sealed class FirstPersonController : MonoBehaviour
 
         Vector2 look = lookInput;
 #if UNITY_EDITOR || UNITY_STANDALONE
-        look += new Vector2(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y")) * mouseSensitivity;
+        look += new Vector2(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y")) * mouseSensitivity / Mathf.Max(touchSensitivity, 0.001f);
 #endif
         pitch = Mathf.Clamp(pitch - look.y * touchSensitivity, -maxLookAngle, maxLookAngle);
         cameraPivot.localRotation = Quaternion.Euler(pitch, 0f, 0f);
