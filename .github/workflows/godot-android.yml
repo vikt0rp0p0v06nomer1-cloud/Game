@@ -32,7 +32,7 @@ jobs:
           cp -a /tmp/godot-templates/templates/. "$HOME/.local/share/godot/export_templates/4.4.1.stable/"
           mkdir -p "$HOME/.android"
           keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          SDKMANAGER="$(find /opt /usr/local -type f -name sdkmanager 2>/dev/null | head -n 1)"
+          SDKMANAGER="$(find /opt /usr/local /usr/lib -type f -name sdkmanager 2>/dev/null | head -n 1)"
           if [ -n "$SDKMANAGER" ]; then
             yes | "$SDKMANAGER" --licenses >/dev/null || true
             "$SDKMANAGER" "platform-tools" "platforms;android-33" "build-tools;33.0.2"
