@@ -376,6 +376,7 @@ func _input(event: InputEvent) -> void:
                 touch_move = event.index
                 move_origin = event.position
                 move_vector = Vector2.ZERO
+                joystick_base.set_anchors_preset(Control.PRESET_TOP_LEFT)
                 joystick_base.position = event.position - Vector2(75,75)
                 joystick_knob.position = Vector2(42,42)
             elif event.position.x > get_viewport().size.x * 0.42 and touch_look == -1:
