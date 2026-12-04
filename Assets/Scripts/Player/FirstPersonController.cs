@@ -30,6 +30,7 @@ public sealed class FirstPersonController : MonoBehaviour
 
     // UI joystick and touch-look areas call these methods.
     public bool IsMoving => moveInput.sqrMagnitude > 0.01f;
+    public bool IsSprinting => sprinting;
     public void SetMoveInput(Vector2 value) => moveInput = Vector2.ClampMagnitude(value, 1f);
     public void SetLookInput(Vector2 value) => lookInput = value;
     public void SetSprinting(bool value) => sprinting = value;
