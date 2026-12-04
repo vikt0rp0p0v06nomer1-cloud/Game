@@ -14,6 +14,10 @@ var touch_look := -1
 var touch_move := -1
 var move_origin := Vector2.ZERO
 var move_vector := Vector2.ZERO
+var look_last_position := Vector2.ZERO
+var weapon_idle_position := Vector3(0.32,-0.28,-0.58)
+var weapon_sway := Vector2.ZERO
+var walk_phase := 0.0
 var fire_held := false
 var last_fire := 0.0
 var fire_rate := 0.105
@@ -237,6 +241,41 @@ func _build_weapon() -> void:
         _box(weapon_root,"HandguardRail",Vector3(side*0.085,-0.01,-0.35),Vector3(0.025,0.065,0.34),steel)
         for i in range(4):
             _cylinder(weapon_root,"Bolt_%d_%d" % [int(side),i],Vector3(side*0.099,-0.01,-0.48+i*0.085),0.012,0.012,dark)
+        for i in range(6):
+            _box(weapon_root,"Vent_%d_%d" % [int(side),i],Vector3(side*0.074,0.055,-0.48+i*0.052),Vector3(0.012,0.018,0.027),dark)
+    _box(weapon_root,"TriggerGuardTop",Vector3(0,-0.19,0.075),Vector3(0.105,0.025,0.16),steel)
+    _box(weapon_root,"TriggerGuardFront",Vector3(0,-0.235,0.145),Vector3(0.105,0.075,0.025),steel)
+    _box(weapon_root,"Trigger",Vector3(0,-0.205,0.105),Vector3(0.018,0.065,0.018),dark).rotation_degrees.x = -18
+    _cylinder(weapon_root,"SelectorPin",Vector3(0.086,-0.105,0.13),0.025,0.012,steel).rotation_degrees.z = 90
+    _cylinder(weapon_root,"ReceiverPinFront",Vector3(0.086,-0.035,-0.12),0.018,0.012,steel).rotation_degrees.z = 90
+    _cylinder(weapon_root,"ReceiverPinRear",Vector3(0.086,-0.035,0.16),0.018,0.012,steel).rotation_degrees.z = 90
+    _box(weapon_root,"GasBlock",Vector3(0,0.035,-0.58),Vector3(0.11,0.085,0.11),dark)
+    _box(weapon_root,"SlingMount",Vector3(0.09,-0.08,0.34),Vector3(0.045,0.06,0.07),steel)
+    _cylinder(weapon_root,"OpticFrontRing",Vector3(0,0.235,-0.035),0.075,0.018,steel).rotation_degrees.x = 90
+    _cylinder(weapon_root,"OpticRearRing",Vector3(0,0.235,-0.205),0.075,0.018,steel).rotation_degrees.x = 90
+    for port in range(3):
+        _box(weapon_root,"MuzzlePort_%d" % port,Vector3(0.051,0.015,-0.91+port*0.035),Vector3(0.008,0.025,0.012),steel)
+    var sleeve := _mat(Color(0.105,0.14,0.15),0.92)
+    var glove := _textured_mat(Color(0.055,0.067,0.065),0.22,0.88)
+    var arm_mesh := CapsuleMesh.new()
+    arm_mesh.radius = 0.075
+    arm_mesh.height = 0.42
+    var left_arm := MeshInstance3D.new()
+    left_arm.name = "LeftSleeve"
+    left_arm.mesh = arm_mesh
+    left_arm.material_override = sleeve
+    left_arm.position = Vector3(-0.18,-0.31,-0.31)
+    left_arm.rotation_degrees = Vector3(0,0,-34)
+    weapon_root.add_child(left_arm)
+    var right_arm := MeshInstance3D.new()
+    right_arm.name = "RightSleeve"
+    right_arm.mesh = arm_mesh
+    right_arm.material_override = sleeve
+    right_arm.position = Vector3(0.19,-0.34,0.16)
+    right_arm.rotation_degrees = Vector3(0,0,30)
+    weapon_root.add_child(right_arm)
+    _box(weapon_root,"SupportGlove",Vector3(-0.12,-0.17,-0.36),Vector3(0.14,0.09,0.16),glove)
+    _box(weapon_root,"GripGlove",Vector3(0.11,-0.19,0.10),Vector3(0.12,0.10,0.13),glove)
 
 func _build_hud() -> void:
     hud = CanvasLayer.new()
@@ -369,18 +408,28 @@ func _reload() -> void:
 func _sprint() -> void:
     sprinting = not sprinting
 
+func _is_control_touch(pos: Vector2) -> bool:
+    var view := get_viewport().get_visible_rect().size
+    var n := Vector2(pos.x / maxf(view.x,1.0),pos.y / maxf(view.y,1.0))
+    if n.x > 0.68 and n.y > 0.66:
+        return true
+    if n.x < 0.27 and n.y > 0.84:
+        return true
+    return false
+
 func _input(event: InputEvent) -> void:
     if event is InputEventScreenTouch:
         if event.pressed:
-            if event.position.x < get_viewport().size.x * 0.42 and touch_move == -1:
+            if event.position.x < get_viewport().size.x * 0.43 and touch_move == -1 and not _is_control_touch(event.position):
                 touch_move = event.index
                 move_origin = event.position
                 move_vector = Vector2.ZERO
                 joystick_base.set_anchors_preset(Control.PRESET_TOP_LEFT)
                 joystick_base.position = event.position - Vector2(75,75)
                 joystick_knob.position = Vector2(42,42)
-            elif event.position.x > get_viewport().size.x * 0.42 and touch_look == -1:
+            elif event.position.x >= get_viewport().size.x * 0.43 and touch_look == -1 and not _is_control_touch(event.position):
                 touch_look = event.index
+                look_last_position = event.position
         else:
             if event.index == touch_move:
                 touch_move = -1
@@ -390,20 +439,40 @@ func _input(event: InputEvent) -> void:
                 touch_look = -1
     elif event is InputEventScreenDrag:
         if event.index == touch_move:
-            move_vector = (event.position - move_origin).limit_length(90.0) / 90.0
+            move_vector = (event.position - move_origin).limit_length(58.0) / 58.0
+            joystick_knob.position = Vector2(42,42) + move_vector * 42.0
         elif event.index == touch_look:
-            rotate_y(-event.relative.x*LOOK_SENS)
-            camera.rotate_x(-event.relative.y*LOOK_SENS)
-            camera.rotation.x = clamp(camera.rotation.x,-1.25,1.25)
+            var delta_look := event.position - look_last_position
+            if delta_look.length_squared() < 0.01:
+                delta_look = event.relative
+            look_last_position = event.position
+            _apply_look(delta_look)
     elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
-        rotate_y(-event.relative.x*LOOK_SENS)
-        camera.rotate_x(-event.relative.y*LOOK_SENS)
-        camera.rotation.x = clamp(camera.rotation.x,-1.25,1.25)
+        _apply_look(event.relative)
+    elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+        get_tree().quit()
+
+func _apply_look(delta_look: Vector2) -> void:
+    rotate_y(-delta_look.x * LOOK_SENS * 1.65)
+    camera.rotate_x(-delta_look.y * LOOK_SENS * 1.45)
+    camera.rotation.x = clamp(camera.rotation.x,-1.3,1.3)
+    weapon_sway.x = clamp(weapon_sway.x + delta_look.x * 0.0008,-0.07,0.07)
+    weapon_sway.y = clamp(weapon_sway.y + delta_look.y * 0.0006,-0.05,0.05)
 
 func _process(delta: float) -> void:
-    var target_pos := Vector3(0.32,-0.28,-0.58) if not aiming else Vector3(0,-0.22,-0.48)
-    weapon_root.position = weapon_root.position.lerp(target_pos,delta*10.0)
-    weapon_root.position.z = min(weapon_root.position.z,-0.48)
+    var target_pos := Vector3(0.0,-0.22,-0.48) if aiming else weapon_idle_position
+    var moving := move_vector.length() > 0.12
+    if moving:
+        walk_phase += delta * (10.0 if sprinting else 7.0)
+    else:
+        walk_phase = lerp(walk_phase,0.0,delta*4.0)
+    var bob := Vector3(0.0,sin(walk_phase)*0.012,absf(cos(walk_phase))*0.009) if moving and not aiming else Vector3.ZERO
+    target_pos += bob
+    target_pos.x += weapon_sway.x
+    target_pos.y += weapon_sway.y
+    weapon_sway = weapon_sway.lerp(Vector2.ZERO,delta*5.0)
+    weapon_root.position = weapon_root.position.lerp(target_pos,delta*(7.0 if aiming else 10.0))
+    weapon_root.rotation.z = lerp(weapon_root.rotation.z,weapon_sway.x*0.35,delta*8.0)
     weapon_root.rotation.x = lerp(weapon_root.rotation.x,0.0,delta*9.0)
     var speed := SPRINT_SPEED if sprinting else MOVE_SPEED
     var input_vec := move_vector
