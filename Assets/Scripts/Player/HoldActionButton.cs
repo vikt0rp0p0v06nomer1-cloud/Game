@@ -3,7 +3,7 @@ using UnityEngine.EventSystems;
 
 public sealed class HoldActionButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerClickHandler
 {
-    public enum ActionType { Fire, Sprint, Jump }
+    public enum ActionType { Fire, Sprint, Jump, Reload }
     [SerializeField] ActionType action;
     [SerializeField] FirstPersonController player;
     [SerializeField] WeaponController weapon;
@@ -23,5 +23,6 @@ public sealed class HoldActionButton : MonoBehaviour, IPointerDownHandler, IPoin
     public void OnPointerClick(PointerEventData eventData)
     {
         if (action == ActionType.Jump) player?.QueueJump();
+        if (action == ActionType.Reload) weapon?.Reload();
     }
 }
