@@ -7,7 +7,7 @@ public sealed class WeaponMotion : MonoBehaviour
     [SerializeField] float returnSpeed = 12f;
     Vector3 restPosition;
     Vector3 recoil;
-    float phase;
+    float phase;\n    bool moving;\n    public void SetMoving(bool value) => moving = value;
     void Awake() => restPosition = transform.localPosition;
     public void Kick()
     {
@@ -17,7 +17,7 @@ public sealed class WeaponMotion : MonoBehaviour
     }
     void LateUpdate()
     {
-        float move = Mathf.Clamp01(new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")).magnitude);
+        float move = moving ? 1f : 0.12f;
         phase += Time.deltaTime * (move > 0.1f ? 10f : 2f);
         Vector3 bob = new Vector3(Mathf.Cos(phase) * bobAmount, Mathf.Abs(Mathf.Sin(phase)) * bobAmount, 0f) * move;
         Vector3 sway = new Vector3(-Input.GetAxisRaw("Mouse X"), -Input.GetAxisRaw("Mouse Y"), 0f) * swayAmount;
