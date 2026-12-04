@@ -33,6 +33,7 @@ var game_clock := 0.0
 var last_fire := 0.0
 var fire_rate := 0.105
 var weapon_roots: Array[Node3D] = []
+var weapon_magazines: Array[Node3D] = []
 var weapon_names := ["ASSAULT RIFLE", "SMG", "MARKSMAN"]
 var weapon_index := 0
 var magazine_capacity := 30
@@ -642,6 +643,7 @@ func _build_weapon() -> void:
     muzzle_light.omni_range = 5.0
     weapon_root.add_child(muzzle_light)
     weapon_roots.append(weapon_root)
+    weapon_magazines.append(weapon_magazine)
     _build_alt_weapon("SMG", 1)
     _build_alt_weapon("MARKSMAN", 2)
     magazine_capacity = 30
@@ -665,7 +667,6 @@ func _build_alt_weapon(kind: String, index: int) -> void:
         _cylinder(root,"SMG_Suppressor",Vector3(0,0.01,-0.70),0.045,0.16,receiver).rotation_degrees.x = 90
         _box(root,"SMG_Stock",Vector3(0,-0.04,0.25),Vector3(0.12,0.12,0.22),polymer)
         _box(root,"SMG_Grip",Vector3(0,-0.19,0.06),Vector3(0.10,0.19,0.12),polymer)
-        _box(root,"SMG_Magazine",Vector3(0,-0.20,-0.07),Vector3(0.12,0.34,0.14),receiver)
         _box(root,"SMG_Optic",Vector3(0,0.12,-0.10),Vector3(0.11,0.09,0.13),metal)
         magazine_capacity = 40
     else:
@@ -676,11 +677,20 @@ func _build_alt_weapon(kind: String, index: int) -> void:
         _cylinder(root,"DMR_Muzzle",Vector3(0,0.015,-1.12),0.05,0.12,receiver).rotation_degrees.x = 90
         _box(root,"DMR_Stock",Vector3(0,-0.04,0.34),Vector3(0.15,0.17,0.32),polymer)
         _box(root,"DMR_Grip",Vector3(0,-0.21,0.13),Vector3(0.10,0.20,0.13),polymer)
-        _box(root,"DMR_Magazine",Vector3(0,-0.19,-0.04),Vector3(0.12,0.24,0.15),receiver)
         _box(root,"DMR_Scope",Vector3(0,0.20,-0.10),Vector3(0.10,0.13,0.32),receiver)
         _cylinder(root,"DMR_ScopeFront",Vector3(0,0.20,-0.29),0.065,0.025,metal).rotation_degrees.x = 90
         magazine_capacity = 12
+    var mag := Node3D.new()
+    mag.name = kind + "_MagazineAssembly"
+    mag.position = Vector3(0,-0.20,-0.07) if index == 1 else Vector3(0,-0.19,-0.04)
+    root.add_child(mag)
+    var mag_size := Vector3(0.12,0.34,0.14) if index == 1 else Vector3(0.12,0.24,0.15)
+    _box(mag,kind+"_MagazineBody",Vector3.ZERO,mag_size,receiver)
+    _box(mag,kind+"_MagazineBase",Vector3(0,-mag_size.y*0.5,0),Vector3(0.13,0.025,0.15),metal)
+    for rib in range(4):
+        _box(mag,kind+"_MagRib_%d" % rib,Vector3(0,-mag_size.y*0.32+rib*mag_size.y*0.20,mag_size.z*0.5+0.004),Vector3(0.10,0.009,0.008),metal)
     weapon_roots.append(root)
+    weapon_magazines.append(mag)
 
 func _switch_weapon() -> void:
     if reloading or weapon_roots.is_empty(): return
@@ -691,7 +701,7 @@ func _switch_weapon() -> void:
     weapon_swap_offset = Vector3(0.04,-0.24,0.18)
     var swap_tween := create_tween()
     swap_tween.tween_property(self,"weapon_swap_offset",Vector3.ZERO,0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-    weapon_magazine = null
+    weapon_magazine = weapon_magazines[weapon_index] if weapon_index < weapon_magazines.size() else null
     weapon_bolt = null
     weapon_charging_handle = null
     muzzle_flash = null
@@ -937,9 +947,16 @@ func _reload() -> void:
     reload_motion.tween_property(weapon_root,"position",weapon_root.position + Vector3(0.0,-0.16,0.18),0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
     reload_motion.parallel().tween_property(weapon_root,"rotation:z",weapon_root.rotation.z + 0.13,0.24)
     if weapon_magazine:
-        reload_motion.tween_interval(0.18)
-        reload_motion.tween_property(weapon_magazine,"position:y",-0.48,0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-        reload_motion.tween_property(weapon_magazine,"position:y",-0.205,0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+        var original_mag_pos: Vector3 = weapon_magazine.position
+        var original_mag_rot: Vector3 = weapon_magazine.rotation
+        reload_motion.tween_interval(0.14)
+        reload_motion.tween_property(weapon_magazine,"position",original_mag_pos+Vector3(0.0,-0.22,0.035),0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+        reload_motion.parallel().tween_property(weapon_magazine,"rotation:x",original_mag_rot.x+0.20,0.20)
+        reload_motion.tween_interval(0.08)
+        reload_motion.tween_property(weapon_magazine,"position",original_mag_pos+Vector3(0.0,-0.035,-0.025),0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+        reload_motion.parallel().tween_property(weapon_magazine,"rotation:x",original_mag_rot.x-0.08,0.24)
+        reload_motion.tween_property(weapon_magazine,"position",original_mag_pos,0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+        reload_motion.parallel().tween_property(weapon_magazine,"rotation",original_mag_rot,0.16)
     reload_motion.tween_interval(0.25)
     reload_motion.tween_property(weapon_root,"position",Vector3(0.32,-0.28,-0.58),0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
     reload_motion.parallel().tween_property(weapon_root,"rotation:z",0.0,0.30)
