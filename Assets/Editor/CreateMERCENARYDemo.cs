@@ -5,6 +5,8 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using System.IO;
 
 public static class CreateMERCENARYDemo
@@ -12,6 +14,7 @@ public static class CreateMERCENARYDemo
     [MenuItem("MERCENARY/Generate Winter Test Scene")]
     public static void Generate()
     {
+        EnsureURP();
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var snow = MakeMaterial("Snow", new Color(0.72f, 0.82f, 0.88f), 0.05f, 0.15f);
         var concrete = MakeMaterial("Cold Concrete", new Color(0.22f, 0.28f, 0.31f), 0.25f, 0.45f);
@@ -170,6 +173,38 @@ public static class CreateMERCENARYDemo
         Debug.Log("MERCENARY winter test scene generated.");
     }
 
+
+
+    static void EnsureURP()
+    {
+        const string folder = "Assets/Settings";
+        const string rendererPath = "Assets/Settings/MERCENARY_Renderer.asset";
+        const string pipelinePath = "Assets/Settings/MERCENARY_URP.asset";
+        if (!AssetDatabase.IsValidFolder(folder)) AssetDatabase.CreateFolder("Assets", "Settings");
+
+        var pipeline = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(pipelinePath);
+        if (pipeline == null)
+        {
+            var rendererData = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(rendererPath);
+            if (rendererData == null)
+            {
+                rendererData = ScriptableObject.CreateInstance<UniversalRendererData>();
+                rendererData.name = "MERCENARY Universal Renderer";
+                AssetDatabase.CreateAsset(rendererData, rendererPath);
+            }
+            pipeline = UniversalRenderPipelineAsset.Create(rendererData);
+            pipeline.name = "MERCENARY URP";
+            AssetDatabase.CreateAsset(pipeline, pipelinePath);
+        }
+
+        GraphicsSettings.defaultRenderPipeline = pipeline;
+        for (int i = 0; i < QualitySettings.names.Length; i++)
+        {
+            QualitySettings.SetQualityLevel(i, false);
+            QualitySettings.renderPipeline = pipeline;
+        }
+        AssetDatabase.SaveAssets();
+    }
 
     static GameObject MakeHudImage(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax,
         Vector2 offsetMin, Vector2 offsetMax, Color color)
