@@ -21,6 +21,8 @@ var camera: Camera3D
 var weapon_root: Node3D
 var hud: CanvasLayer
 var ammo_label: Label
+var joystick_base: Panel
+var joystick_knob: Panel
 var targets: Array[Node3D] = []
 var quality_scale := 1.0
 
@@ -43,6 +45,39 @@ func _mat(color: Color, rough := 0.8, metallic := 0.0) -> StandardMaterial3D:
     m.roughness = rough
     m.metallic = metallic
     return m
+
+func _textured_mat(base: Color, frequency: float, rough: float, metal: float = 0.0) -> StandardMaterial3D:
+    var noise := FastNoiseLite.new()
+    noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+    noise.frequency = frequency
+    noise.fractal_octaves = 4
+    noise.fractal_gain = 0.55
+    var tex := NoiseTexture2D.new()
+    tex.width = 256
+    tex.height = 256
+    tex.seamless = true
+    tex.noise = noise
+    var m := StandardMaterial3D.new()
+    m.albedo_color = base
+    m.albedo_texture = tex
+    m.roughness = rough
+    m.metallic = metal
+    m.uv1_scale = Vector3(3.0, 3.0, 3.0)
+    return m
+
+func _cylinder(parent: Node3D, name: String, pos: Vector3, radius: float, height: float, material: Material) -> MeshInstance3D:
+    var n := MeshInstance3D.new()
+    n.name = name
+    var mesh := CylinderMesh.new()
+    mesh.top_radius = radius
+    mesh.bottom_radius = radius
+    mesh.height = height
+    mesh.radial_segments = 16
+    n.mesh = mesh
+    n.material_override = material
+    n.position = pos
+    parent.add_child(n)
+    return n
 
 func _box(parent: Node3D, name: String, pos: Vector3, size: Vector3, material: Material) -> MeshInstance3D:
     var n := MeshInstance3D.new()
@@ -113,9 +148,10 @@ func _build_world() -> void:
     flakes.draw_pass_1 = flake_mesh
     add_child(flakes)
 
-    var snow := _mat(Color(0.72, 0.82, 0.88), 0.95)
-    var ice := _mat(Color(0.18, 0.31, 0.38), 0.32, 0.18)
-    var concrete := _mat(Color(0.19, 0.25, 0.29), 0.88)
+    var snow := _textured_mat(Color(0.72, 0.82, 0.88), 0.055, 0.96)
+    var ice := _textured_mat(Color(0.18, 0.31, 0.38), 0.12, 0.24, 0.22)
+    var concrete := _textured_mat(Color(0.19, 0.25, 0.29), 0.075, 0.9)
+    var hazard := _textured_mat(Color(0.34, 0.39, 0.36), 0.16, 0.78)
     _box(self, "Snowfield", Vector3(0,-0.35,0), Vector3(100,0.5,100), snow)
     for i in range(9):
         var x := -18.0 + float(i) * 4.5
@@ -126,7 +162,13 @@ func _build_world() -> void:
         _box(self, "Warehouse_%02d" % i, Vector3(22,2.8,z), Vector3(5.0,5.6,4.2), concrete)
     for i in range(5):
         var x := -16.0 + i * 8.0
-        _box(self, "Crate_%02d" % i, Vector3(x,0.8,-28), Vector3(2.1,1.6,2.1), _mat(Color(0.22,0.29,0.27)))
+        var crate := Node3D.new()
+        crate.position = Vector3(x,0.8,-28)
+        add_child(crate)
+        _box(crate, "CrateBody_%02d" % i, Vector3.ZERO, Vector3(2.1,1.6,2.1), hazard)
+        for rail in range(4):
+            _box(crate, "CrateBand_%d" % rail, Vector3(-0.54 + rail * 0.36,0,1.06), Vector3(0.055,1.55,0.035), ice)
+        _box(crate, "CrateTopSeam", Vector3(0,0.82,0), Vector3(2.0,0.035,2.0), concrete)
     for i in range(5):
         var target := _make_target(Vector3(-10 + i * 5.0, 1.0, -18.0 - (i % 2) * 5.0))
         targets.append(target)
@@ -168,14 +210,33 @@ func _build_weapon() -> void:
     weapon_root = Node3D.new()
     weapon_root.position = Vector3(0.32,-0.28,-0.58)
     camera.add_child(weapon_root)
-    var dark := _mat(Color(0.055,0.075,0.085),0.3,0.72)
-    var polymer := _mat(Color(0.12,0.15,0.16),0.72,0.08)
-    _box(weapon_root,"Receiver",Vector3(0,0,0),Vector3(0.16,0.19,0.48),dark)
-    _box(weapon_root,"Handguard",Vector3(0,-0.015,-0.34),Vector3(0.14,0.14,0.42),polymer)
-    _box(weapon_root,"Barrel",Vector3(0,0.015,-0.67),Vector3(0.055,0.055,0.42),dark)
-    _box(weapon_root,"Stock",Vector3(0,-0.04,0.32),Vector3(0.13,0.16,0.35),polymer)
-    _box(weapon_root,"Optic",Vector3(0,0.14,-0.1),Vector3(0.12,0.12,0.2),dark)
-    _box(weapon_root,"Magazine",Vector3(0,-0.19,0.03),Vector3(0.12,0.28,0.17),dark)
+    var dark := _textured_mat(Color(0.045,0.058,0.066),0.19,0.27,0.78)
+    var polymer := _textured_mat(Color(0.105,0.125,0.12),0.11,0.82,0.05)
+    var steel := _mat(Color(0.19,0.22,0.23),0.22,0.92)
+    var glass := _mat(Color(0.12,0.34,0.42,0.78),0.12,0.65)
+    _box(weapon_root,"UpperReceiver",Vector3(0,0,0),Vector3(0.16,0.17,0.48),dark)
+    _box(weapon_root,"LowerReceiver",Vector3(0,-0.105,0.045),Vector3(0.15,0.09,0.34),polymer)
+    _box(weapon_root,"Handguard",Vector3(0,-0.015,-0.34),Vector3(0.145,0.145,0.43),polymer)
+    _cylinder(weapon_root,"Barrel",Vector3(0,0.015,-0.68),0.033,0.48,steel).rotation_degrees.x = 90
+    _cylinder(weapon_root,"MuzzleBrake",Vector3(0,0.015,-0.94),0.052,0.12,dark).rotation_degrees.x = 90
+    _box(weapon_root,"StockTube",Vector3(0,-0.025,0.28),Vector3(0.075,0.075,0.25),steel)
+    _box(weapon_root,"AdjustableStock",Vector3(0,-0.055,0.43),Vector3(0.14,0.16,0.25),polymer)
+    _box(weapon_root,"PistolGrip",Vector3(0,-0.22,0.12),Vector3(0.105,0.22,0.13),polymer).rotation_degrees.x = -12
+    _box(weapon_root,"Magazine",Vector3(0,-0.205,-0.015),Vector3(0.12,0.29,0.17),dark).rotation_degrees.x = -7
+    _box(weapon_root,"MagazineBase",Vector3(0,-0.36,-0.015),Vector3(0.13,0.035,0.18),steel)
+    _box(weapon_root,"TopRail",Vector3(0,0.105,-0.18),Vector3(0.075,0.035,0.56),steel)
+    for i in range(7):
+        _box(weapon_root,"RailSlot_%02d" % i,Vector3(0,0.126,-0.40+i*0.075),Vector3(0.085,0.012,0.018),dark)
+    _box(weapon_root,"OpticMount",Vector3(0,0.15,-0.12),Vector3(0.11,0.055,0.17),steel)
+    _box(weapon_root,"OpticHousing",Vector3(0,0.235,-0.12),Vector3(0.14,0.12,0.19),dark)
+    _box(weapon_root,"OpticLens",Vector3(0,0.235,-0.222),Vector3(0.105,0.075,0.012),glass)
+    _box(weapon_root,"FrontSight",Vector3(0,0.12,-0.65),Vector3(0.025,0.075,0.035),steel)
+    _box(weapon_root,"ChargingHandle",Vector3(0.105,0.02,0.12),Vector3(0.045,0.045,0.12),steel)
+    _box(weapon_root,"EjectionPort",Vector3(0.083,0.015,-0.015),Vector3(0.012,0.055,0.14),steel)
+    for side in [-1.0,1.0]:
+        _box(weapon_root,"HandguardRail",Vector3(side*0.085,-0.01,-0.35),Vector3(0.025,0.065,0.34),steel)
+        for i in range(4):
+            _cylinder(weapon_root,"Bolt_%d_%d" % [int(side),i],Vector3(side*0.099,-0.01,-0.48+i*0.085),0.012,0.012,dark)
 
 func _build_hud() -> void:
     hud = CanvasLayer.new()
@@ -195,6 +256,7 @@ func _build_hud() -> void:
     ammo_label.add_theme_font_size_override("font_size",24)
     hud.add_child(ammo_label)
     _refresh_ammo()
+    _build_joystick()
     var fire_button := _button("FIRE",Vector2(0.86,0.76),Vector2(96,96),Callable(self,"_fire"))
     fire_button.button_down.connect(func(): fire_held = true)
     fire_button.button_up.connect(func(): fire_held = false)
@@ -207,6 +269,36 @@ func _build_hud() -> void:
     hint.add_theme_font_size_override("font_size",13)
     hint.add_theme_color_override("font_color",Color(0.63,0.78,0.86,0.8))
     hud.add_child(hint)
+
+func _circle_panel(size: Vector2, color: Color) -> Panel:
+    var panel := Panel.new()
+    panel.size = size
+    var style := StyleBoxFlat.new()
+    style.bg_color = color
+    style.corner_radius_top_left = int(size.x * 0.5)
+    style.corner_radius_top_right = int(size.x * 0.5)
+    style.corner_radius_bottom_left = int(size.x * 0.5)
+    style.corner_radius_bottom_right = int(size.x * 0.5)
+    style.border_width_left = 2
+    style.border_width_top = 2
+    style.border_width_right = 2
+    style.border_width_bottom = 2
+    style.border_color = Color(0.72,0.86,0.94,0.48)
+    panel.add_theme_stylebox_override("panel",style)
+    panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    return panel
+
+func _build_joystick() -> void:
+    joystick_base = _circle_panel(Vector2(150,150),Color(0.08,0.14,0.19,0.34))
+    joystick_base.anchor_left = 0.17
+    joystick_base.anchor_top = 0.78
+    joystick_base.anchor_right = 0.17
+    joystick_base.anchor_bottom = 0.78
+    joystick_base.position = Vector2(-75,-75)
+    hud.add_child(joystick_base)
+    joystick_knob = _circle_panel(Vector2(66,66),Color(0.45,0.65,0.75,0.55))
+    joystick_knob.position = Vector2(42,42)
+    joystick_base.add_child(joystick_knob)
 
 func _button(caption: String, anchor: Vector2, size: Vector2, action: Callable) -> Button:
     var b := Button.new()
@@ -284,12 +376,15 @@ func _input(event: InputEvent) -> void:
                 touch_move = event.index
                 move_origin = event.position
                 move_vector = Vector2.ZERO
+                joystick_base.position = event.position - Vector2(75,75)
+                joystick_knob.position = Vector2(42,42)
             elif event.position.x > get_viewport().size.x * 0.42 and touch_look == -1:
                 touch_look = event.index
         else:
             if event.index == touch_move:
                 touch_move = -1
                 move_vector = Vector2.ZERO
+                joystick_knob.position = Vector2(42,42)
             if event.index == touch_look:
                 touch_look = -1
     elif event is InputEventScreenDrag:
@@ -311,11 +406,12 @@ func _process(delta: float) -> void:
     weapon_root.rotation.x = lerp(weapon_root.rotation.x,0.0,delta*9.0)
     var speed := SPRINT_SPEED if sprinting else MOVE_SPEED
     var input_vec := move_vector
+    input_vec.y = -input_vec.y
     if fire_held:
         _fire()
     if Input.is_key_pressed(KEY_W): input_vec.y -= 1
     if Input.is_key_pressed(KEY_S): input_vec.y += 1
     if Input.is_key_pressed(KEY_A): input_vec.x -= 1
     if Input.is_key_pressed(KEY_D): input_vec.x += 1
-    var dir := (transform.basis * Vector3(input_vec.x,0,input_vec.y)).normalized()
+    var dir := (transform.basis * Vector3(input_vec.x,0,-input_vec.y)).normalized()
     global_position += dir*speed*delta
