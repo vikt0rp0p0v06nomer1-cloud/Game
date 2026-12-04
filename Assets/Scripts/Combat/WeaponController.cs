@@ -3,26 +3,31 @@ using UnityEngine;
 public sealed class WeaponController : MonoBehaviour
 {
     [SerializeField] Camera aimCamera;
+    [SerializeField] WeaponMotion weaponMotion;
     [SerializeField] float roundsPerMinute = 540f;
     [SerializeField] float range = 120f;
     [SerializeField] int damage = 25;
     [SerializeField] int magazineSize = 30;
     [SerializeField] int reserveAmmo = 120;
     [SerializeField] float reloadDuration = 1.65f;
-    int ammoInMagazine = 30;
-    bool reloading;
-    public int AmmoInMagazine => ammoInMagazine;
-    public int ReserveAmmo => reserveAmmo;
     [SerializeField] ParticleSystem muzzleFlash;
-    [SerializeField] AudioSource shotAudio;\n    [SerializeField] WeaponMotion weaponMotion;
+    [SerializeField] AudioSource shotAudio;
+
+    int ammoInMagazine = 30;
     float nextShot;
     bool firing;
+    bool reloading;
+
+    public int AmmoInMagazine => ammoInMagazine;
+    public int ReserveAmmo => reserveAmmo;
+    public bool IsReloading => reloading;
 
     public void SetFiring(bool value) => firing = value;
 
     void Awake()
     {
         if (aimCamera == null) aimCamera = Camera.main;
+        ammoInMagazine = magazineSize;
     }
 
     void Update()
@@ -37,8 +42,10 @@ public sealed class WeaponController : MonoBehaviour
 
     public void Fire()
     {
-        if (aimCamera == null) return;
-        if (muzzleFlash != null) muzzleFlash.Play();\n        if (weaponMotion != null) weaponMotion.Kick();
+        if (aimCamera == null || reloading || ammoInMagazine <= 0) return;
+        ammoInMagazine--;
+        if (muzzleFlash != null) muzzleFlash.Play();
+        if (weaponMotion != null) weaponMotion.Kick();
         if (shotAudio != null) shotAudio.Play();
 
         var ray = aimCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
@@ -47,5 +54,23 @@ public sealed class WeaponController : MonoBehaviour
             var target = hit.collider.GetComponentInParent<TargetDummy>();
             if (target != null) target.ApplyDamage(damage);
         }
+    }
+
+    public void Reload()
+    {
+        if (!reloading && ammoInMagazine < magazineSize && reserveAmmo > 0)
+            StartCoroutine(ReloadRoutine());
+    }
+
+    System.Collections.IEnumerator ReloadRoutine()
+    {
+        reloading = true;
+        firing = false;
+        yield return new WaitForSeconds(reloadDuration);
+        int needed = magazineSize - ammoInMagazine;
+        int loaded = Mathf.Min(needed, reserveAmmo);
+        ammoInMagazine += loaded;
+        reserveAmmo -= loaded;
+        reloading = false;
     }
 }
