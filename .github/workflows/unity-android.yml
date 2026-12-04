@@ -1,0 +1,41 @@
+name: MERCENARY Unity Android Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify Unity license secret
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        run: |
+          if [ -z "$UNITY_LICENSE" ]; then
+            echo "::error::Add a Unity Personal/Pro license as repository secret UNITY_LICENSE before building."
+            exit 1
+          fi
+
+      - name: Build Android APK
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        with:
+          projectPath: .
+          targetPlatform: Android
+          buildMethod: UnityEditor.BuildPipeline.BuildPlayer
+          androidAppBundle: false
+          customParameters: -nographics
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MERCENARY-Unity-Android
+          path: build/Android/**/*.apk
+          if-no-files-found: error
