@@ -261,7 +261,7 @@ func _reload() -> void:
     reloading = true
     var needed := 30-ammo
     await get_tree().create_timer(1.45).timeout
-    var loaded := min(needed,reserve)
+    var loaded: int = mini(needed,reserve)
     ammo += loaded
     reserve -= loaded
     reloading = false
