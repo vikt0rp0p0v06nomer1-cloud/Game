@@ -12,6 +12,16 @@ public sealed class WeaponController : MonoBehaviour
     [SerializeField] float reloadDuration = 1.65f;
     [SerializeField] ParticleSystem muzzleFlash;
     [SerializeField] AudioSource shotAudio;
+    [SerializeField] float aimFieldOfView = 54f;
+
+    float normalFieldOfView = 78f;
+    bool aiming;
+
+    public void SetAiming(bool value)
+    {
+        aiming = value;
+        if (weaponMotion != null) weaponMotion.SetAiming(value);
+    }
 
     int ammoInMagazine = 30;
     float nextShot;
@@ -27,11 +37,14 @@ public sealed class WeaponController : MonoBehaviour
     void Awake()
     {
         if (aimCamera == null) aimCamera = Camera.main;
+        if (aimCamera != null) normalFieldOfView = aimCamera.fieldOfView;
         ammoInMagazine = magazineSize;
     }
 
     void Update()
     {
+        if (aimCamera != null)
+            aimCamera.fieldOfView = Mathf.Lerp(aimCamera.fieldOfView, aiming ? aimFieldOfView : normalFieldOfView, Time.deltaTime * 12f);
         if (reloading) return;
         if (firing && ammoInMagazine <= 0)
         {
