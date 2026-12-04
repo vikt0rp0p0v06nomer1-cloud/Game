@@ -490,6 +490,12 @@ func _reload() -> void:
     reloading = true
     if reload_audio:
         reload_audio.play()
+    var reload_motion := create_tween()
+    reload_motion.tween_property(weapon_root,"position",weapon_root.position + Vector3(0.0,-0.12,0.13),0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+    reload_motion.parallel().tween_property(weapon_root,"rotation:z",weapon_root.rotation.z + 0.10,0.22)
+    reload_motion.tween_interval(0.72)
+    reload_motion.tween_property(weapon_root,"position",Vector3(0.32,-0.28,-0.58),0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+    reload_motion.parallel().tween_property(weapon_root,"rotation:z",0.0,0.28)
     var needed: int = 30-ammo
     await get_tree().create_timer(1.55).timeout
     var loaded: int = mini(needed,reserve)
@@ -579,6 +585,8 @@ func _process(delta: float) -> void:
         footstep_clock -= delta
         if footstep_clock <= 0.0:
             if footstep_player:
+                footstep_player.pitch_scale = sound_rng.randf_range(0.88,1.12)
+                footstep_player.volume_db = sound_rng.randf_range(-11.0,-8.0)
                 footstep_player.play()
             footstep_clock = 0.31 if sprinting else 0.48
     else:
