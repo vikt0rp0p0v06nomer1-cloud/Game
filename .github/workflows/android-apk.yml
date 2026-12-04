@@ -1,50 +1,60 @@
-name: Android APK
+name: MERCENARY Android APK (UZDoom)
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout MERCENARY configuration
         uses: actions/checkout@v4
-      - name: Setup Java
+
+      - name: Checkout Android Doom engine
+        uses: actions/checkout@v4
+        with:
+          repository: ZandronumGT/GZDoom-Android-2026-prebuild
+          ref: master
+          path: engine
+
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: |
-            platform-tools
-            platforms;android-34
-            build-tools;34.0.0
-      - name: Download Godot
+
+      - name: Brand engine app as MERCENARY
+        working-directory: engine
+        shell: bash
         run: |
-          wget -q https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -O godot.zip
-          unzip -q godot.zip
-          chmod +x Godot_v4.4.1-stable_linux.x86_64
-      - name: Install export templates
+          python3 - <<'PY'
+          from pathlib import Path
+          gradle = Path("doom/build.gradle.kts")
+          s = gradle.read_text()
+          s = s.replace('applicationId = "com.msa.freedoom"', 'applicationId = "com.mercenary.mobile"')
+          gradle.write_text(s)
+          strings = Path("doom/src/main/res/values/strings.xml")
+          s = strings.read_text()
+          s = s.replace('<string name="app_name">Freedoom</string>', '<string name="app_name">MERCENARY</string>')
+          s = s.replace('Welcome to Freedoom', 'Welcome to MERCENARY')
+          s = s.replace('A complete, free Doom-engine game powered by GZDoom.', 'A mobile FPS powered by the UZDoom engine.')
+          strings.write_text(s)
+          PY
+
+      - name: Build Android APK
+        working-directory: engine
         run: |
-          mkdir -p ~/.local/share/godot/export_templates/4.4.1.stable
-          wget -q https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz -O templates.tpz
-          unzip -q templates.tpz -d templates
-          cp -r templates/templates/* ~/.local/share/godot/export_templates/4.4.1.stable/
-      - name: Create debug signing key
-        run: |
-          keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-      - name: Export Android APK
-        run: |
-          mkdir -p build
-          ./Godot_v4.4.1-stable_linux.x86_64 --headless --path . --editor --quit
-          ./Godot_v4.4.1-stable_linux.x86_64 --headless --path . --export-debug "Android" build/MERCENARY.apk
+          chmod +x gradlew
+          ./gradlew :doom:assembleDebug --no-daemon
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: MERCENARY-Android
-          path: build/MERCENARY.apk
+          name: MERCENARY-UZDoom-Android
+          path: engine/doom/build/outputs/apk/debug/*.apk
           if-no-files-found: error
