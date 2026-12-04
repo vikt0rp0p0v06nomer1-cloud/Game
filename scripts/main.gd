@@ -29,6 +29,13 @@ var joystick_base: Panel
 var joystick_knob: Panel
 var targets: Array[Node3D] = []
 var quality_scale := 1.0
+var move_velocity := Vector3.ZERO
+var camera_base_position := Vector3(0,1.62,0)
+var footstep_clock := 0.0
+var footstep_player: AudioStreamPlayer
+var weapon_audio: AudioStreamPlayer
+var reload_audio: AudioStreamPlayer
+var sound_rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
     _configure_quality()
@@ -36,12 +43,27 @@ func _ready() -> void:
     _build_player()
     _build_weapon()
     _build_hud()
+    _setup_audio()
 
 func _configure_quality() -> void:
-    var cores := OS.get_processor_count()
+    var cores: int = OS.get_processor_count()
+    var ram_mb: int = int(OS.get_static_memory_usage() / 1048576)
     quality_scale = 1.0 if cores >= 8 else (0.85 if cores >= 6 else 0.7)
+    if ram_mb > 0 and ram_mb > 2200:
+        quality_scale = minf(quality_scale, 0.85)
     get_viewport().scaling_3d_scale = quality_scale
     get_viewport().msaa_3d = Viewport.MSAA_2X if quality_scale >= 0.85 else Viewport.MSAA_DISABLED
+
+func _detail_mat(base: Color, scale: float, rough: float, metal: float = 0.0, snow_mode: float = 0.0) -> ShaderMaterial:
+    var material := ShaderMaterial.new()
+    material.shader = preload("res://shaders/surface_detail.gdshader")
+    material.set_shader_parameter("base_color", base)
+    material.set_shader_parameter("noise_scale", scale)
+    material.set_shader_parameter("roughness_value", rough)
+    material.set_shader_parameter("metallic_value", metal)
+    material.set_shader_parameter("snow_layer", snow_mode)
+    material.set_shader_parameter("detail_strength", 0.62)
+    return material
 
 func _mat(color: Color, rough := 0.8, metallic := 0.0) -> StandardMaterial3D:
     var m := StandardMaterial3D.new()
@@ -152,10 +174,10 @@ func _build_world() -> void:
     flakes.draw_pass_1 = flake_mesh
     add_child(flakes)
 
-    var snow := _textured_mat(Color(0.72, 0.82, 0.88), 0.055, 0.96)
-    var ice := _textured_mat(Color(0.18, 0.31, 0.38), 0.12, 0.24, 0.22)
-    var concrete := _textured_mat(Color(0.19, 0.25, 0.29), 0.075, 0.9)
-    var hazard := _textured_mat(Color(0.34, 0.39, 0.36), 0.16, 0.78)
+    var snow := _detail_mat(Color(0.72, 0.82, 0.88), 0.42, 0.96, 0.0, 1.0)
+    var ice := _detail_mat(Color(0.18, 0.31, 0.38), 1.8, 0.24, 0.28)
+    var concrete := _detail_mat(Color(0.19, 0.25, 0.29), 1.35, 0.9, 0.0)
+    var hazard := _detail_mat(Color(0.34, 0.39, 0.36), 2.4, 0.78, 0.0)
     _box(self, "Snowfield", Vector3(0,-0.35,0), Vector3(100,0.5,100), snow)
     for i in range(9):
         var x := -18.0 + float(i) * 4.5
@@ -205,9 +227,13 @@ func _make_target(pos: Vector3) -> Node3D:
 
 func _build_player() -> void:
     camera = Camera3D.new()
+    camera.name = "PlayerCamera"
     camera.current = true
     camera.fov = 78
-    camera.position = Vector3(0,1.62,0)
+    camera_base_position = Vector3(0,1.62,0)
+    camera.position = camera_base_position
+    camera.near = 0.06
+    camera.far = 180.0
     add_child(camera)
 
 func _build_weapon() -> void:
@@ -366,6 +392,8 @@ func _fire() -> void:
     _refresh_ammo()
     weapon_root.position.z += 0.055
     weapon_root.rotation.x -= 0.035
+    if weapon_audio:
+        weapon_audio.play()
     var query := PhysicsRayQueryParameters3D.create(camera.global_position,camera.global_position-camera.global_transform.basis.z*100.0)
     var hit := get_world_3d().direct_space_state.intersect_ray(query)
     if not hit.is_empty():
@@ -397,8 +425,10 @@ func _aim() -> void:
 func _reload() -> void:
     if reloading or ammo == 30 or reserve <= 0: return
     reloading = true
-    var needed := 30-ammo
-    await get_tree().create_timer(1.45).timeout
+    if reload_audio:
+        reload_audio.play()
+    var needed: int = 30-ammo
+    await get_tree().create_timer(1.55).timeout
     var loaded: int = mini(needed,reserve)
     ammo += loaded
     reserve -= loaded
@@ -460,28 +490,105 @@ func _apply_look(delta_look: Vector2) -> void:
     weapon_sway.y = clamp(weapon_sway.y + delta_look.y * 0.0006,-0.05,0.05)
 
 func _process(delta: float) -> void:
-    var target_pos := Vector3(0.0,-0.22,-0.48) if aiming else weapon_idle_position
-    var moving := move_vector.length() > 0.12
+    var moving: bool = move_vector.length() > 0.12
+    var speed: float = SPRINT_SPEED if sprinting else MOVE_SPEED
+    var input_vec: Vector2 = move_vector
+    input_vec.y = -input_vec.y
+    if Input.is_key_pressed(KEY_W): input_vec.y -= 1.0
+    if Input.is_key_pressed(KEY_S): input_vec.y += 1.0
+    if Input.is_key_pressed(KEY_A): input_vec.x -= 1.0
+    if Input.is_key_pressed(KEY_D): input_vec.x += 1.0
+    input_vec = input_vec.limit_length(1.0)
+    moving = input_vec.length() > 0.08
+    var direction: Vector3 = (transform.basis * Vector3(input_vec.x,0.0,-input_vec.y)).normalized()
+    var desired_velocity: Vector3 = direction * speed
+    move_velocity = move_velocity.move_toward(desired_velocity, (25.0 if moving else 32.0) * delta)
+    global_position += move_velocity * delta
+
     if moving:
-        walk_phase += delta * (10.0 if sprinting else 7.0)
+        walk_phase += delta * (11.5 if sprinting else 8.0)
+        footstep_clock -= delta
+        if footstep_clock <= 0.0:
+            if footstep_player:
+                footstep_player.play()
+            footstep_clock = 0.31 if sprinting else 0.48
     else:
-        walk_phase = lerp(walk_phase,0.0,delta*4.0)
-    var bob := Vector3(0.0,sin(walk_phase)*0.012,absf(cos(walk_phase))*0.009) if moving and not aiming else Vector3.ZERO
+        walk_phase = lerpf(walk_phase,0.0,delta*4.5)
+        footstep_clock = minf(footstep_clock,0.12)
+
+    var bob_strength: float = 1.0 if moving else 0.0
+    if aiming: bob_strength *= 0.35
+    var bob_y: float = sin(walk_phase) * 0.026 * bob_strength
+    var bob_x: float = cos(walk_phase * 0.5) * 0.012 * bob_strength
+    camera.position = camera.position.lerp(camera_base_position + Vector3(bob_x,bob_y,0.0),delta*12.0)
+    var target_lean: float = -input_vec.x * 0.035 * bob_strength
+    camera.rotation.z = lerpf(camera.rotation.z,target_lean,delta*7.0)
+
+    var target_fov: float = 48.0 if aiming else (86.0 if moving and sprinting else 78.0)
+    camera.fov = lerpf(camera.fov,target_fov,delta*5.5)
+    var target_pos: Vector3 = Vector3(0.0,-0.22,-0.48) if aiming else weapon_idle_position
+    var bob: Vector3 = Vector3(bob_x*0.8,bob_y*0.7,absf(cos(walk_phase))*0.014*bob_strength)
     target_pos += bob
     target_pos.x += weapon_sway.x
     target_pos.y += weapon_sway.y
     weapon_sway = weapon_sway.lerp(Vector2.ZERO,delta*5.0)
-    weapon_root.position = weapon_root.position.lerp(target_pos,delta*(7.0 if aiming else 10.0))
-    weapon_root.rotation.z = lerp(weapon_root.rotation.z,weapon_sway.x*0.35,delta*8.0)
-    weapon_root.rotation.x = lerp(weapon_root.rotation.x,0.0,delta*9.0)
-    var speed := SPRINT_SPEED if sprinting else MOVE_SPEED
-    var input_vec := move_vector
-    input_vec.y = -input_vec.y
+    weapon_root.position = weapon_root.position.lerp(target_pos,delta*(8.0 if aiming else 9.0))
+    weapon_root.rotation.z = lerpf(weapon_root.rotation.z,weapon_sway.x*0.35 + target_lean*0.45,delta*8.0)
+    weapon_root.rotation.x = lerpf(weapon_root.rotation.x,0.0,delta*9.0)
+    weapon_root.rotation.y = lerpf(weapon_root.rotation.y,weapon_sway.x*0.18,delta*7.0)
     if fire_held:
         _fire()
-    if Input.is_key_pressed(KEY_W): input_vec.y -= 1
-    if Input.is_key_pressed(KEY_S): input_vec.y += 1
-    if Input.is_key_pressed(KEY_A): input_vec.x -= 1
-    if Input.is_key_pressed(KEY_D): input_vec.x += 1
-    var dir := (transform.basis * Vector3(input_vec.x,0,-input_vec.y)).normalized()
-    global_position += dir*speed*delta
+
+func _setup_audio() -> void:
+    sound_rng.randomize()
+    weapon_audio = AudioStreamPlayer.new()
+    weapon_audio.name = "WeaponAudio"
+    weapon_audio.volume_db = -3.0
+    add_child(weapon_audio)
+    reload_audio = AudioStreamPlayer.new()
+    reload_audio.name = "ReloadAudio"
+    reload_audio.volume_db = -5.0
+    add_child(reload_audio)
+    footstep_player = AudioStreamPlayer.new()
+    footstep_player.name = "FootstepAudio"
+    footstep_player.volume_db = -9.0
+    add_child(footstep_player)
+    weapon_audio.stream = _make_sound(0)
+    reload_audio.stream = _make_sound(1)
+    footstep_player.stream = _make_sound(2)
+
+func _make_sound(kind: int) -> AudioStreamWAV:
+    var rate: int = 22050
+    var duration: float = 0.22 if kind == 0 else (0.72 if kind == 1 else 0.16)
+    var count: int = int(rate * duration)
+    var bytes := PackedByteArray()
+    bytes.resize(count * 2)
+    var phase: float = 0.0
+    for i in range(count):
+        var t: float = float(i) / float(count)
+        var sample: float = 0.0
+        if kind == 0:
+            var decay: float = exp(-t * 22.0)
+            var low: float = sin(TAU * (72.0 - 28.0*t) * t)
+            var crack: float = sound_rng.randf_range(-1.0,1.0) * exp(-t*85.0)
+            var ring: float = sin(TAU * 115.0 * t) * exp(-t*12.0)
+            sample = (low*0.55 + crack*0.62 + ring*0.22) * decay
+        elif kind == 1:
+            var click_a: float = exp(-pow((t-0.13)/0.025,2.0))
+            var click_b: float = exp(-pow((t-0.48)/0.035,2.0))
+            var clack: float = sin(TAU*920.0*t) * (click_a+click_b)
+            var scrape: float = sound_rng.randf_range(-1.0,1.0) * exp(-pow((t-0.31)/0.11,2.0)) * 0.12
+            sample = clack*0.42 + scrape
+        else:
+            var envelope: float = exp(-t*24.0)
+            var thump: float = sin(TAU*82.0*t) * 0.7
+            var snow_crunch: float = sound_rng.randf_range(-1.0,1.0) * exp(-t*35.0) * 0.28
+            sample = (thump + snow_crunch) * envelope
+        sample = clampf(sample, -0.95, 0.95)
+        bytes.encode_s16(i*2, int(sample * 32767.0))
+    var stream := AudioStreamWAV.new()
+    stream.format = AudioStreamWAV.FORMAT_16_BITS
+    stream.mix_rate = rate
+    stream.stereo = false
+    stream.data = bytes
+    return stream
