@@ -1,0 +1,39 @@
+name: MERCENARY Android APK (Godot)
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.4.1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify Godot project
+        run: godot --headless --path . --editor --quit
+
+      - name: Export Android APK
+        run: |
+          mkdir -p build/Android
+          godot --headless --path . --verbose --export-debug "Android" build/Android/MERCENARY.apk
+
+      - name: Verify APK
+        run: |
+          test -s build/Android/MERCENARY.apk
+          file build/Android/MERCENARY.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MERCENARY-Android-APK
+          path: build/Android/MERCENARY.apk
+          if-no-files-found: error
+          retention-days: 14
