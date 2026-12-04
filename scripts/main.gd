@@ -47,6 +47,12 @@ var player_body: CharacterBody3D
 var muzzle_flash: MeshInstance3D
 var muzzle_light: OmniLight3D
 var recoil_kick := 0.0
+var recoil_spring_offset := Vector3.ZERO
+var recoil_spring_velocity := Vector3.ZERO
+var recoil_spring_rotation := Vector3.ZERO
+var landing_bob := 0.0
+var previous_vertical_velocity := 0.0
+var animation_clock := 0.0
 var weapon_root: Node3D
 var weapon_bolt: Node3D
 var weapon_magazine: Node3D
@@ -858,9 +864,9 @@ func _fire() -> void:
     last_fire = now
     ammo -= 1
     _refresh_ammo()
-    weapon_root.position.z += 0.075
-    weapon_root.rotation.x -= 0.052
-    weapon_root.rotation.y += sound_rng.randf_range(-0.009,0.009)
+    recoil_spring_velocity += Vector3(0.0, sound_rng.randf_range(-0.025,0.025), 1.75 if weapon_index == 1 else 2.25)
+    recoil_spring_rotation.x -= 0.095 if weapon_index == 2 else 0.072
+    recoil_spring_rotation.y += sound_rng.randf_range(-0.018,0.018)
     if weapon_bolt:
         var bolt_tween := create_tween()
         bolt_tween.tween_property(weapon_bolt,"position:z",0.075,0.035)
@@ -1085,7 +1091,12 @@ func _process(delta: float) -> void:
         player_body.velocity.y -= 18.0 * delta
     else:
         player_body.velocity.y = -0.5
+    var was_on_floor: bool = player_body.is_on_floor()
     player_body.move_and_slide()
+    if not was_on_floor and player_body.is_on_floor() and previous_vertical_velocity < -3.5:
+        landing_bob = minf(absf(previous_vertical_velocity)*0.012,0.16)
+        recoil_spring_velocity.y -= landing_bob * 0.8
+    previous_vertical_velocity = player_body.velocity.y
 
     if moving:
         walk_phase += delta * (11.5 if sprinting else 8.0)
@@ -1105,11 +1116,18 @@ func _process(delta: float) -> void:
     weapon_breath_phase += delta * (1.4 if moving else 0.72)
     var breath_y := sin(weapon_breath_phase) * (0.0018 if aiming else 0.0038)
     var breath_roll := cos(weapon_breath_phase * 0.5) * (0.0015 if aiming else 0.003)
-    var bob_y: float = sin(walk_phase) * 0.026 * bob_strength
-    var bob_x: float = cos(walk_phase * 0.5) * 0.012 * bob_strength
-    var head_bob := Vector3(bob_x,bob_y,0.0)
+    animation_clock += delta
+    var sprint_intensity: float = 1.0 if sprinting and moving else 0.0
+    var bob_y: float = sin(walk_phase) * (0.026 if not sprinting else 0.043) * bob_strength
+    var bob_x: float = cos(walk_phase * 0.5) * (0.012 if not sprinting else 0.022) * bob_strength
+    var head_bob := Vector3(bob_x,bob_y - landing_bob,0.0)
     var slide_offset := Vector3(0.0,-slide_camera_offset,0.0)
     camera.position = camera.position.lerp(camera_base_position + head_bob + slide_offset,delta*(18.0 if sliding else 12.0))
+    landing_bob = move_toward(landing_bob,0.0,delta*2.8)
+    var spring_accel := -recoil_spring_offset * 92.0 - recoil_spring_velocity * 17.0
+    recoil_spring_velocity += spring_accel * delta
+    recoil_spring_offset += recoil_spring_velocity * delta
+    recoil_spring_rotation = recoil_spring_rotation.lerp(Vector3.ZERO,delta*13.0)
     recoil_kick = lerpf(recoil_kick,0.0,delta*10.0)
     camera.rotation.x = pitch + recoil_kick
     var target_lean: float = -input_vec.x * 0.035 * bob_strength
@@ -1124,6 +1142,11 @@ func _process(delta: float) -> void:
     target_pos += weapon_swap_offset
     var bob: Vector3 = Vector3(bob_x*0.8,bob_y*0.7,absf(cos(walk_phase))*0.014*bob_strength)
     target_pos += bob
+    target_pos += recoil_spring_offset
+    target_pos.y -= landing_bob * 0.42
+    if sprint_intensity > 0.0:
+        target_pos.x += sin(animation_clock*9.0)*0.018
+        target_pos.y += absf(sin(animation_clock*9.0))*0.018
     target_pos.x += weapon_sway.x
     target_pos.y += weapon_sway.y
     weapon_sway = weapon_sway.lerp(Vector2.ZERO,delta*5.0)
@@ -1133,8 +1156,20 @@ func _process(delta: float) -> void:
         if sprinting and moving and not aiming:
             desired_roll += 0.045
         weapon_root.rotation.z = lerpf(weapon_root.rotation.z,desired_roll,delta*8.0)
-        weapon_root.rotation.x = lerpf(weapon_root.rotation.x,0.0,delta*9.0)
-        weapon_root.rotation.y = lerpf(weapon_root.rotation.y,weapon_sway.x*0.18,delta*7.0)
+        weapon_root.rotation.x = lerpf(weapon_root.rotation.x,recoil_spring_rotation.x,delta*14.0)
+        weapon_root.rotation.y = lerpf(weapon_root.rotation.y,weapon_sway.x*0.18 + recoil_spring_rotation.y,delta*10.0)
+    var left_sleeve := weapon_root.get_node_or_null("LeftSleeve") as MeshInstance3D
+    if left_sleeve:
+        left_sleeve.rotation.z = deg_to_rad(-34.0) + sin(walk_phase*0.5)*0.035*bob_strength + recoil_spring_rotation.x*0.12
+        left_sleeve.position.y = -0.31 + sin(walk_phase)*0.012*bob_strength
+    var right_sleeve := weapon_root.get_node_or_null("RightSleeve") as MeshInstance3D
+    if right_sleeve:
+        right_sleeve.rotation.z = deg_to_rad(30.0) - sin(walk_phase*0.5)*0.025*bob_strength
+        right_sleeve.position.y = -0.34 + sin(walk_phase+1.2)*0.008*bob_strength
+    var support_glove := weapon_root.get_node_or_null("SupportGlove") as MeshInstance3D
+    if support_glove:
+        support_glove.position.y = -0.17 + sin(walk_phase)*0.009*bob_strength
+        support_glove.rotation.x = sin(walk_phase*0.5)*0.025*bob_strength
     if fire_held:
         _fire()
 
