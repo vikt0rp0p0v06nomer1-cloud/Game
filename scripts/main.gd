@@ -42,10 +42,15 @@ var weapon_audio: AudioStreamPlayer
 var reload_audio: AudioStreamPlayer
 var ambience_player: AudioStreamPlayer
 var sound_rng := RandomNumberGenerator.new()
+var dynamic_resolution_clock := 0.0
+var frame_time_average := 0.016
+var dynamic_resolution_cooldown := 0.0
+var base_quality_scale := 0.80
 
 func _ready() -> void:
     _configure_quality()
     _build_world()
+    _build_post_fx()
     _build_player()
     _build_weapon()
     _build_hud()
@@ -55,11 +60,13 @@ func _configure_quality() -> void:
     # Conservative mobile tiers; process memory is not a device RAM estimate.
     var cores: int = OS.get_processor_count()
     quality_tier = 2 if cores >= 8 else (1 if cores >= 6 else 0)
-    quality_scale = 0.90 if quality_tier == 2 else (0.82 if quality_tier == 1 else 0.72)
+    base_quality_scale = 0.88 if quality_tier == 2 else (0.80 if quality_tier == 1 else 0.68)
+    quality_scale = base_quality_scale
     var viewport := get_viewport()
     viewport.scaling_3d_scale = quality_scale
-    viewport.msaa_3d = Viewport.MSAA_2X if quality_tier == 2 else Viewport.MSAA_DISABLED
+    viewport.msaa_3d = Viewport.MSAA_DISABLED
     viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+    viewport.use_debanding = quality_tier >= 1
 
 func _detail_mat(base: Color, scale: float, rough: float, metal: float = 0.0, snow_mode: float = 0.0) -> ShaderMaterial:
     var material := ShaderMaterial.new()
@@ -137,18 +144,24 @@ func _build_world() -> void:
     sky.sky_material = sky_mat
     e.sky = sky
     e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-    e.ambient_light_energy = 0.65
+    e.ambient_light_energy = 0.82
+    e.ambient_light_color = Color(0.60, 0.72, 0.84)
     e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-    e.tonemap_exposure = 1.05
+    e.tonemap_exposure = 1.12
+    e.tonemap_white = 5.2
+    e.adjustment_enabled = true
+    e.adjustment_brightness = 1.015
+    e.adjustment_contrast = 1.10
+    e.adjustment_saturation = 0.88
     e.fog_enabled = true
-    e.fog_light_color = Color(0.58, 0.69, 0.76)
-    e.fog_density = 0.008
+    e.fog_light_color = Color(0.57, 0.68, 0.78)
+    e.fog_density = 0.010
+    e.fog_sky_affect = 0.72
     e.glow_enabled = quality_tier >= 1
-    e.glow_intensity = 0.28
-    e.glow_strength = 0.48
-    e.glow_bloom = 0.08
+    e.glow_intensity = 0.24
+    e.glow_strength = 0.42
+    e.glow_bloom = 0.045
     e.reflected_light_source = Environment.REFLECTION_SOURCE_BG
-    e.tonemap_white = 6.0
     env.environment = e
     add_child(env)
 
@@ -164,7 +177,7 @@ func _build_world() -> void:
 
     # Low-cost volumetric-feel snowfall: GPU particles, no CPU-per-flake updates.
     var flakes := GPUParticles3D.new()
-    flakes.amount = 220 if quality_tier == 2 else (140 if quality_tier == 1 else 72)
+    flakes.amount = 170 if quality_tier == 2 else (105 if quality_tier == 1 else 52)
     flakes.lifetime = 9.0
     flakes.position = Vector3(0, 7, -10)
     flakes.visibility_aabb = AABB(Vector3(-35,-8,-35), Vector3(70,20,70))
@@ -186,6 +199,8 @@ func _build_world() -> void:
     flake_mesh.material = flake_mat
     flakes.draw_pass_1 = flake_mesh
     add_child(flakes)
+    _build_distant_ridge()
+    _build_ground_detail()
 
     var snow := _detail_mat(Color(0.72, 0.82, 0.88), 0.42, 0.96, 0.0, 1.0)
     var ice := _detail_mat(Color(0.18, 0.31, 0.38), 1.8, 0.24, 0.28)
@@ -221,6 +236,95 @@ func _build_world() -> void:
     for i in range(5):
         var target := _make_target(Vector3(-10 + i * 5.0, 1.0, -18.0 - (i % 2) * 5.0))
         targets.append(target)
+
+
+func _build_distant_ridge() -> void:
+    # A single instanced mesh draws the complete low-poly mountain silhouette.
+    var mesh := CylinderMesh.new()
+    mesh.top_radius = 0.0
+    mesh.bottom_radius = 1.0
+    mesh.height = 1.0
+    mesh.radial_segments = 7
+    var ridge := MultiMeshInstance3D.new()
+    ridge.name = "DistantMountainRidge"
+    var data := MultiMesh.new()
+    data.transform_format = MultiMesh.TRANSFORM_3D
+    data.mesh = mesh
+    data.instance_count = 17
+    ridge.multimesh = data
+    ridge.material_override = _mat(Color(0.22,0.32,0.40),0.96)
+    for i in range(17):
+        var x := -48.0 + float(i) * 6.0
+        var h := 12.0 + float((i * 7) % 9) * 1.7
+        var w := 7.0 + float((i * 3) % 5) * 1.8
+        var d := 8.0 + float((i * 5) % 4) * 2.0
+        var basis := Basis.from_euler(Vector3(0.0,float(i)*0.17,0.0)).scaled(Vector3(w,h,d))
+        data.set_instance_transform(i,Transform3D(basis,Vector3(x,h*0.48,-58.0-float(i%3)*3.0)))
+    add_child(ridge)
+
+func _build_ground_detail() -> void:
+    # Instanced frozen rocks: dozens of silhouettes, one draw call.
+    var mesh := SphereMesh.new()
+    mesh.radial_segments = 7
+    mesh.rings = 4
+    mesh.radius = 0.5
+    mesh.height = 0.7
+    var rocks := MultiMeshInstance3D.new()
+    rocks.name = "ScatteredFrozenRocks"
+    var data := MultiMesh.new()
+    data.transform_format = MultiMesh.TRANSFORM_3D
+    data.mesh = mesh
+    data.instance_count = 46
+    rocks.multimesh = data
+    rocks.material_override = _mat(Color(0.24,0.32,0.37),0.94)
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 80421
+    for i in range(46):
+        var x := rng.randf_range(-34.0,34.0)
+        var z := rng.randf_range(-48.0,14.0)
+        if absf(x) < 5.0 and z > -24.0:
+            x += 8.0 if x >= 0.0 else -8.0
+        var scale := Vector3(rng.randf_range(0.35,1.15),rng.randf_range(0.20,0.62),rng.randf_range(0.35,1.0))
+        var basis := Basis.from_euler(Vector3(rng.randf_range(-0.3,0.3),rng.randf_range(0.0,TAU),rng.randf_range(-0.3,0.3))).scaled(scale)
+        data.set_instance_transform(i,Transform3D(basis,Vector3(x,-0.12,z)))
+    add_child(rocks)
+
+    # Compressed boot prints are batched into one instanced mesh.
+    var print_mesh := BoxMesh.new()
+    print_mesh.size = Vector3(0.13,0.012,0.52)
+    var prints := MultiMeshInstance3D.new()
+    prints.name = "CompressedSnowTracks"
+    var print_data := MultiMesh.new()
+    print_data.transform_format = MultiMesh.TRANSFORM_3D
+    print_data.mesh = print_mesh
+    print_data.instance_count = 36
+    prints.multimesh = print_data
+    prints.material_override = _mat(Color(0.52,0.64,0.70),1.0)
+    for i in range(36):
+        var side := -1.0 if i % 2 == 0 else 1.0
+        var step := float(i / 2)
+        var p := Vector3(side*0.23,-0.085,-2.0-step*0.72)
+        var angle := 0.08 if i % 2 == 0 else -0.08
+        print_data.set_instance_transform(i,Transform3D(Basis(Vector3.UP,angle),p))
+    add_child(prints)
+
+func _build_post_fx() -> void:
+    if quality_tier == 0:
+        return
+    var layer := CanvasLayer.new()
+    layer.name = "CinematicPostFX"
+    layer.layer = -1
+    var overlay := ColorRect.new()
+    overlay.name = "ColorGradeVignette"
+    overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    var fx := ShaderMaterial.new()
+    fx.shader = preload("res://shaders/cinematic_grade.gdshader")
+    fx.set_shader_parameter("grade_strength",0.72 if quality_tier == 2 else 0.55)
+    fx.set_shader_parameter("grain_strength",0.018 if quality_tier == 2 else 0.010)
+    overlay.material = fx
+    layer.add_child(overlay)
+    add_child(layer)
 
 func _add_collision_box(pos: Vector3, dimensions: Vector3) -> void:
     var body := StaticBody3D.new()
@@ -278,7 +382,7 @@ func _build_player() -> void:
     camera_base_position = Vector3(0,1.62,0)
     camera.position = camera_base_position
     camera.near = 0.06
-    camera.far = 135.0
+    camera.far = 105.0
     player_body.add_child(camera)
 
 func _build_weapon() -> void:
@@ -573,6 +677,7 @@ func _apply_look(delta_look: Vector2) -> void:
     weapon_sway.y = clamp(weapon_sway.y + delta_look.y * 0.0006,-0.05,0.05)
 
 func _process(delta: float) -> void:
+    _update_dynamic_resolution(delta)
     var moving: bool = move_vector.length() > 0.12
     var speed: float = SPRINT_SPEED if sprinting else MOVE_SPEED
     var input_vec: Vector2 = move_vector
@@ -631,6 +736,25 @@ func _process(delta: float) -> void:
     weapon_root.rotation.y = lerpf(weapon_root.rotation.y,weapon_sway.x*0.18,delta*7.0)
     if fire_held:
         _fire()
+
+
+func _update_dynamic_resolution(delta: float) -> void:
+    # Hysteresis prevents visible resolution oscillation under changing load.
+    frame_time_average = lerpf(frame_time_average,delta,0.035)
+    dynamic_resolution_clock += delta
+    dynamic_resolution_cooldown = maxf(0.0,dynamic_resolution_cooldown-delta)
+    if dynamic_resolution_clock < 1.8 or dynamic_resolution_cooldown > 0.0:
+        return
+    dynamic_resolution_clock = 0.0
+    var next_scale := quality_scale
+    if frame_time_average > 0.022:
+        next_scale = maxf(0.60,quality_scale-0.045)
+    elif frame_time_average < 0.016 and quality_scale < base_quality_scale:
+        next_scale = minf(base_quality_scale,quality_scale+0.025)
+    if not is_equal_approx(next_scale,quality_scale):
+        quality_scale = next_scale
+        get_viewport().scaling_3d_scale = quality_scale
+        dynamic_resolution_cooldown = 2.5
 
 func _setup_audio() -> void:
     sound_rng.randomize()
