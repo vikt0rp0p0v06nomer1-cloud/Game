@@ -8,6 +8,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using System.IO;
+using System.Reflection;
 
 public static class CreateMERCENARYDemo
 {
@@ -215,9 +216,29 @@ public static class CreateMERCENARYDemo
             var rendererData = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(rendererPath);
             if (rendererData == null)
             {
-                rendererData = ScriptableObject.CreateInstance<UniversalRendererData>();
-                rendererData.name = "MERCENARY Universal Renderer";
-                AssetDatabase.CreateAsset(rendererData, rendererPath);
+                try
+                {
+                    var factory = typeof(UniversalRenderPipelineAsset).GetMethod(
+                        "CreateRendererAsset", BindingFlags.Static | BindingFlags.NonPublic);
+                    if (factory != null)
+                    {
+                        var parameters = factory.GetParameters();
+                        object[] args = parameters.Length == 4
+                            ? new object[] { pipelinePath, System.Enum.Parse(parameters[1].ParameterType, "UniversalRenderer"), true, "Renderer" }
+                            : new object[] { pipelinePath, System.Enum.Parse(parameters[1].ParameterType, "UniversalRenderer") };
+                        rendererData = factory.Invoke(null, args) as UniversalRendererData;
+                    }
+                }
+                catch (System.Exception ex)
+                {
+                    Debug.LogWarning("URP renderer factory fallback: " + ex.Message);
+                }
+                if (rendererData == null)
+                {
+                    rendererData = ScriptableObject.CreateInstance<UniversalRendererData>();
+                    rendererData.name = "MERCENARY Universal Renderer";
+                    AssetDatabase.CreateAsset(rendererData, rendererPath);
+                }
             }
             pipeline = UniversalRenderPipelineAsset.Create(rendererData);
             pipeline.name = "MERCENARY URP";
