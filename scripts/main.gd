@@ -21,6 +21,13 @@ var weapon_swap_offset := Vector3.ZERO
 var walk_phase := 0.0
 var fire_held := false
 var fire_touch := -1
+var button_drag_touch := -1
+var button_drag_offset := Vector2.ZERO
+var control_buttons: Array[Button] = []
+var editor_button: Button
+var editing_controls := false
+var manual_sprint := false
+var game_clock := 0.0
 var last_fire := 0.0
 var fire_rate := 0.105
 var weapon_roots: Array[Node3D] = []
@@ -370,6 +377,8 @@ func _add_collision_box(pos: Vector3, dimensions: Vector3) -> void:
 func _make_target(pos: Vector3) -> Node3D:
     var root := StaticBody3D.new()
     root.position = pos
+    root.set_meta("home_position",pos)
+    root.set_meta("patrol_phase",float(targets.size())*1.37)
     add_child(root)
     var body := MeshInstance3D.new()
     var capsule := CapsuleMesh.new()
@@ -503,6 +512,19 @@ func _build_weapon() -> void:
     optic_glow.emission = Color(0.02,0.20,0.27)
     optic_glow.emission_energy_multiplier = 0.55
     _box(weapon_root,"OpticGlassInner",Vector3(0,0.235,-0.222),Vector3(0.078,0.052,0.008),optic_glow)
+    # Modern MWII-inspired modular carbine detailing: M-LOK handguard, compact laser unit and reinforced controls.
+    _box(weapon_root,"FreeFloatHandguardTopRail",Vector3(0,0.091,-0.37),Vector3(0.095,0.022,0.40),steel)
+    _box(weapon_root,"MagazineWellFlare",Vector3(0,-0.15,0.015),Vector3(0.18,0.045,0.19),dark).rotation_degrees.x = -7
+    _box(weapon_root,"BoltCatch",Vector3(0.091,-0.065,0.015),Vector3(0.018,0.055,0.075),steel)
+    _box(weapon_root,"AmbiSelector",Vector3(-0.092,-0.105,0.105),Vector3(0.025,0.018,0.075),steel).rotation_degrees.z = 18
+    _box(weapon_root,"LaserModule",Vector3(-0.125,0.065,-0.35),Vector3(0.075,0.075,0.15),dark)
+    _box(weapon_root,"LaserModuleSwitch",Vector3(-0.125,0.108,-0.35),Vector3(0.045,0.012,0.045),steel)
+    for side in [-1.0,1.0]:
+        for slot in range(7):
+            _box(weapon_root,"MLOK_Recess_%d_%d" % [int(side),slot],Vector3(side*0.076,-0.012,-0.48+slot*0.045),Vector3(0.008,0.032,0.022),dark)
+        _box(weapon_root,"HandguardIndexRail_%d" % int(side),Vector3(side*0.091,-0.005,-0.36),Vector3(0.012,0.04,0.37),steel)
+    _box(weapon_root,"RubberButtPad",Vector3(0,-0.055,0.565),Vector3(0.145,0.15,0.035),dark)
+    _cylinder(weapon_root,"SuppressorCollar",Vector3(0,0.015,-0.90),0.056,0.035,steel).rotation_degrees.x = 90
     _box(weapon_root,"OpticHoodTop",Vector3(0,0.305,-0.12),Vector3(0.16,0.018,0.19),steel)
     _box(weapon_root,"OpticHoodLeft",Vector3(-0.078,0.25,-0.12),Vector3(0.014,0.11,0.19),steel)
     _box(weapon_root,"OpticHoodRight",Vector3(0.078,0.25,-0.12),Vector3(0.014,0.11,0.19),steel)
@@ -692,6 +714,8 @@ func _build_hud() -> void:
     _button("SPRINT",Vector2(0.16,0.91),Vector2(86,48),Callable(self,"_sprint"))
     _button("SLIDE / DIVE",Vector2(0.29,0.91),Vector2(112,48),Callable(self,"_slide"))
     _button("WEAPON",Vector2(0.70,0.93),Vector2(82,42),Callable(self,"_switch_weapon"))
+    editor_button = _button("EDIT HUD",Vector2(0.10,0.08),Vector2(112,42),Callable(self,"_toggle_control_editor"))
+    _load_control_layout()
     var hint := Label.new()
     hint.text = "MERCENARY  /  FROSTLINE"
     hint.position = Vector2(24,58)
@@ -741,8 +765,68 @@ func _button(caption: String, anchor: Vector2, size: Vector2, action: Callable) 
     b.modulate = Color(0.72,0.86,0.94,0.78)
     b.add_theme_font_size_override("font_size",15)
     b.pressed.connect(action)
+    b.set_meta("control_key",caption)
     hud.add_child(b)
+    if caption != "EDIT HUD": control_buttons.append(b)
     return b
+
+func _toggle_control_editor() -> void:
+    editing_controls = not editing_controls
+    if editor_button:
+        editor_button.text = "SAVE HUD" if editing_controls else "EDIT HUD"
+        editor_button.modulate = Color(1.0,0.72,0.25,0.95) if editing_controls else Color(0.72,0.86,0.94,0.78)
+    for b in control_buttons:
+        b.disabled = editing_controls
+    if not editing_controls:
+        _save_control_layout()
+
+func _save_control_layout() -> void:
+    var config := ConfigFile.new()
+    var view := get_viewport().get_visible_rect().size
+    for b in control_buttons:
+        var center := b.global_position + b.size * 0.5
+        config.set_value("controls",str(b.get_meta("control_key")),Vector2(center.x/maxf(view.x,1.0),center.y/maxf(view.y,1.0)))
+    config.save("user://controls.cfg")
+
+func _load_control_layout() -> void:
+    var config := ConfigFile.new()
+    if config.load("user://controls.cfg") != OK: return
+    var view := get_viewport().get_visible_rect().size
+    for b in control_buttons:
+        var key := str(b.get_meta("control_key"))
+        if not config.has_section_key("controls",key): continue
+        var center: Vector2 = config.get_value("controls",key,Vector2(0.5,0.5))
+        b.anchor_left = center.x
+        b.anchor_right = center.x
+        b.anchor_top = center.y
+        b.anchor_bottom = center.y
+        b.position = -b.size * 0.5
+
+func _begin_button_drag(pos: Vector2, touch_id: int) -> bool:
+    for b in control_buttons:
+        if b.get_global_rect().has_point(pos):
+            button_drag_touch = touch_id
+            button_drag_offset = pos - b.global_position
+            b.set_meta("being_dragged",true)
+            return true
+    return false
+
+func _drag_button(pos: Vector2) -> void:
+    for b in control_buttons:
+        if b.has_meta("being_dragged") and bool(b.get_meta("being_dragged")):
+            var view := get_viewport().get_visible_rect().size
+            var next_pos := pos - button_drag_offset
+            next_pos.x = clampf(next_pos.x,-b.size.x*0.5,view.x-b.size.x*0.5)
+            next_pos.y = clampf(next_pos.y,-b.size.y*0.5,view.y-b.size.y*0.5)
+            b.global_position = next_pos
+            return
+
+func _end_button_drag() -> void:
+    for b in control_buttons:
+        if b.has_meta("being_dragged"):
+            b.set_meta("being_dragged",false)
+    button_drag_touch = -1
+    _save_control_layout()
 
 func _refresh_ammo() -> void:
     if ammo_label: ammo_label.text = "%s  |  %02d / %03d" % [weapon_names[weapon_index],ammo,reserve]
@@ -842,7 +926,8 @@ func _reload() -> void:
     _refresh_ammo()
 
 func _sprint() -> void:
-    sprinting = not sprinting
+    manual_sprint = not manual_sprint
+    sprinting = manual_sprint or move_vector.length() >= 0.82
     if sprinting and aiming: aiming = false
 
 func _slide() -> void:
@@ -872,9 +957,16 @@ func _is_control_touch(pos: Vector2) -> bool:
 func _input(event: InputEvent) -> void:
     if event is InputEventScreenTouch:
         if event.pressed:
-            var fire_zone := Rect2(get_viewport().size.x*0.79,get_viewport().size.y*0.67,get_viewport().size.x*0.20,get_viewport().size.y*0.22)
-            if fire_zone.has_point(event.position) and fire_touch == -1:
+            if editing_controls:
+                if _begin_button_drag(event.position,event.index): return
+            var fire_rect := Rect2()
+            for b in control_buttons:
+                if str(b.get_meta("control_key")) == "FIRE":
+                    fire_rect = b.get_global_rect()
+                    break
+            if fire_rect.has_point(event.position) and fire_touch == -1 and not editing_controls:
                 fire_touch = event.index
+                fire_held = true
             if event.position.x < get_viewport().size.x * 0.43 and touch_move == -1 and not _is_control_touch(event.position):
                 touch_move = event.index
                 move_origin = event.position
@@ -886,8 +978,12 @@ func _input(event: InputEvent) -> void:
                 touch_look = event.index
                 look_last_position = event.position
         else:
+            if event.index == button_drag_touch:
+                _end_button_drag()
+                return
             if event.index == fire_touch:
                 fire_touch = -1
+                fire_held = false
             if event.index == touch_move:
                 touch_move = -1
                 move_vector = Vector2.ZERO
@@ -895,8 +991,10 @@ func _input(event: InputEvent) -> void:
             if event.index == touch_look:
                 touch_look = -1
     elif event is InputEventScreenDrag:
-        if event.index == fire_touch:
-            _apply_look(event.relative * 1.18)
+        if event.index == button_drag_touch and editing_controls:
+            _drag_button(event.position)
+        elif event.index == fire_touch:
+            _apply_look(event.relative * 2.0)
         elif event.index == touch_move:
             move_vector = (event.position - move_origin).limit_length(58.0) / 58.0
             joystick_knob.position = Vector2(42,42) + move_vector * 42.0
@@ -919,10 +1017,21 @@ func _apply_look(delta_look: Vector2) -> void:
     weapon_sway.y = clamp(weapon_sway.y + delta_look.y * 0.0006,-0.05,0.05)
 
 func _process(delta: float) -> void:
+    game_clock += delta
     _update_dynamic_resolution(delta)
+    for i in range(targets.size()):
+        var target := targets[i]
+        if is_instance_valid(target):
+            var home: Vector3 = target.get_meta("home_position",target.position)
+            var phase: float = float(target.get_meta("patrol_phase",i))
+            target.position.x = home.x + sin(game_clock*0.72+phase)*0.62
+            target.rotation.y = sin(game_clock*0.72+phase)*0.10
     var moving: bool = move_vector.length() > 0.12
-    var speed: float = SPRINT_SPEED if sprinting else MOVE_SPEED
     var input_vec: Vector2 = move_vector
+    var stick_magnitude := input_vec.length()
+    sprinting = manual_sprint or stick_magnitude >= 0.82
+    if sprinting and aiming and stick_magnitude >= 0.82: aiming = false
+    var speed: float = SPRINT_SPEED if sprinting else MOVE_SPEED
     input_vec.y = -input_vec.y
     if Input.is_key_pressed(KEY_W): input_vec.y -= 1.0
     if Input.is_key_pressed(KEY_S): input_vec.y += 1.0
@@ -977,7 +1086,7 @@ func _process(delta: float) -> void:
     var target_lean: float = -input_vec.x * 0.035 * bob_strength
     camera.rotation.z = lerpf(camera.rotation.z,target_lean,delta*7.0)
 
-    var target_fov: float = 48.0 if aiming else (94.0 if sliding else (89.0 if moving and sprinting else 78.0))
+    var target_fov: float = 48.0 if aiming else (96.0 if sliding else (91.0 if moving and sprinting else 78.0))
     camera.fov = lerpf(camera.fov,target_fov,delta*5.5)
     var target_pos: Vector3 = Vector3(0.0,-0.22,-0.48) if aiming else weapon_idle_position
     if sprinting and moving and not aiming:
