@@ -1,5 +1,9 @@
 name: MERCENARY Android APK (UZDoom)
 
+concurrency:
+  group: mercenary-android-build
+  cancel-in-progress: true
+
 on:
   push:
     branches: [main]
@@ -19,7 +23,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ZandronumGT/GZDoom-Android-2026-prebuild
-          ref: master
+          ref: 39c5448ce8ce84b420e93de12800818af900a816
           path: engine
 
       - name: Set up JDK 17
