@@ -8,6 +8,7 @@ var pitch := 0.0
 var ammo := 30
 var reserve := 120
 var reloading := false
+var reload_hand_pose := 0.0
 var aiming := false
 var sprinting := false
 var touch_look := -1
@@ -943,8 +944,10 @@ func _reload() -> void:
     reloading = true
     if reload_audio:
         reload_audio.play()
+    reload_hand_pose = 0.0
     var reload_motion := create_tween()
-    reload_motion.tween_property(weapon_root,"position",weapon_root.position + Vector3(0.0,-0.16,0.18),0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+    reload_motion.tween_property(self,"reload_hand_pose",1.0,0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+    reload_motion.parallel().tween_property(weapon_root,"position",weapon_root.position + Vector3(0.0,-0.16,0.18),0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
     reload_motion.parallel().tween_property(weapon_root,"rotation:z",weapon_root.rotation.z + 0.13,0.24)
     if weapon_magazine:
         var original_mag_pos: Vector3 = weapon_magazine.position
@@ -957,8 +960,9 @@ func _reload() -> void:
         reload_motion.parallel().tween_property(weapon_magazine,"rotation:x",original_mag_rot.x-0.08,0.24)
         reload_motion.tween_property(weapon_magazine,"position",original_mag_pos,0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
         reload_motion.parallel().tween_property(weapon_magazine,"rotation",original_mag_rot,0.16)
-    reload_motion.tween_interval(0.25)
-    reload_motion.tween_property(weapon_root,"position",Vector3(0.32,-0.28,-0.58),0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+    reload_motion.tween_interval(0.12)
+    reload_motion.tween_property(self,"reload_hand_pose",0.0,0.30).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+    reload_motion.parallel().tween_property(weapon_root,"position",Vector3(0.32,-0.28,-0.58),0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
     reload_motion.parallel().tween_property(weapon_root,"rotation:z",0.0,0.30)
     var needed: int = magazine_capacity-ammo
     await get_tree().create_timer(1.55).timeout
@@ -1177,16 +1181,21 @@ func _process(delta: float) -> void:
         weapon_root.rotation.y = lerpf(weapon_root.rotation.y,weapon_sway.x*0.18 + recoil_spring_rotation.y,delta*10.0)
     var left_sleeve := weapon_root.get_node_or_null("LeftSleeve") as MeshInstance3D
     if left_sleeve:
-        left_sleeve.rotation.z = deg_to_rad(-34.0) + sin(walk_phase*0.5)*0.035*bob_strength + recoil_spring_rotation.x*0.12
-        left_sleeve.position.y = -0.31 + sin(walk_phase)*0.012*bob_strength
+        left_sleeve.rotation.z = deg_to_rad(-34.0) + sin(walk_phase*0.5)*0.035*bob_strength + recoil_spring_rotation.x*0.12 + reload_hand_pose*0.10
+        left_sleeve.position.y = -0.31 + sin(walk_phase)*0.012*bob_strength - reload_hand_pose*0.075
+        left_sleeve.position.x = -0.16 - reload_hand_pose*0.045
+        left_sleeve.position.z = -0.37 - reload_hand_pose*0.10
     var right_sleeve := weapon_root.get_node_or_null("RightSleeve") as MeshInstance3D
     if right_sleeve:
         right_sleeve.rotation.z = deg_to_rad(30.0) - sin(walk_phase*0.5)*0.025*bob_strength
         right_sleeve.position.y = -0.34 + sin(walk_phase+1.2)*0.008*bob_strength
     var support_glove := weapon_root.get_node_or_null("SupportGlove") as MeshInstance3D
     if support_glove:
-        support_glove.position.y = -0.17 + sin(walk_phase)*0.009*bob_strength
-        support_glove.rotation.x = sin(walk_phase*0.5)*0.025*bob_strength
+        support_glove.position.y = -0.17 + sin(walk_phase)*0.009*bob_strength - reload_hand_pose*0.12
+        support_glove.position.x = -0.045 + reload_hand_pose*0.11
+        support_glove.position.z = -0.48 - reload_hand_pose*0.19
+        support_glove.rotation.x = sin(walk_phase*0.5)*0.025*bob_strength + reload_hand_pose*0.42
+        support_glove.rotation.z = -reload_hand_pose*0.18
     if fire_held:
         _fire()
 
